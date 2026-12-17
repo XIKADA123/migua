@@ -1128,14 +1128,12 @@ onBeforeUnmount(() => {
         <p v-if="!viewItem && (pendingFollowup || replyTarget)" class="trace-her-wait">
           <template v-if="replyTarget">
             <span class="trace-her-wait-k">正在回复</span>
-            <span class="trace-her-tip">「{{ replyTarget.text }}」</span>
-            <button type="button" class="trace-her-topic is-plain" @click="replyTarget = null">取消</button>
+            <button type="button" class="trace-her-topic is-on" @click="replyTarget = null">「{{ replyTarget.text }}」</button>
           </template>
           <template v-else>
             <span class="trace-her-wait-k">她接着说</span>
-            <span class="trace-her-tip">「{{ pendingFollowup.text }}」</span>
+            <button type="button" class="trace-her-topic" @click="chooseReply(pendingFollowup)">「{{ pendingFollowup.text }}」</button>
             <span class="trace-her-tip">等你回她。</span>
-            <button type="button" class="trace-her-topic" @click="chooseReply(pendingFollowup)">回复这句</button>
             <button type="button" class="trace-her-topic is-plain" @click="dismissFollowup(pendingFollowup)">不理</button>
           </template>
         </p>
@@ -1175,23 +1173,38 @@ onBeforeUnmount(() => {
             :data-status="q.status"
           >
             <span class="trace-her-wait-k">{{ qKicker(q) }}</span>
-            <span class="trace-her-tip">「{{ q.question }}」</span>
-            <span v-if="q.topic" class="trace-her-tip">· {{ q.topic }}</span>
 
+            <!-- 字本身就是动作：点问题 = 回答 / 当话题聊 / 去改口，点正在答的那句 = 取消 -->
             <template v-if="answeringQuestion?.id === q.id">
+              <button type="button" class="trace-her-topic is-on" @click="cancelAnswerQ">「{{ q.question }}」</button>
               <span class="trace-q-count">{{ question.length }}/{{ MAX_ANSWER_CHARS }}</span>
-              <button type="button" class="trace-her-topic is-plain" @click="cancelAnswerQ">取消</button>
             </template>
             <template v-else-if="q.status === 'asking'">
-              <button type="button" class="trace-her-topic" @click="answerQ(q)">回答</button>
+              <button type="button" class="trace-her-topic" @click="answerQ(q)">「{{ q.question }}」</button>
+            </template>
+            <template v-else-if="q.status === 'read' && qPersuaded(q)">
+              <a
+                v-if="qLanded(q)"
+                class="trace-her-topic"
+                :href="qLanded(q).to"
+              >「{{ q.question }}」</a>
+              <span v-else class="trace-her-tip">「{{ q.question }}」</span>
+            </template>
+            <template v-else-if="q.status === 'read'">
               <button
                 type="button"
-                class="trace-her-topic is-plain"
+                class="trace-her-topic"
                 :disabled="qBusy"
-                @click="dismissQ(q)"
-              >不理</button>
+                @click="useAsTopic(q)"
+              >「{{ q.question }}」</button>
             </template>
-            <template v-else-if="q.status === 'answered'">
+            <template v-else>
+              <span class="trace-her-tip">「{{ q.question }}」</span>
+            </template>
+
+            <span v-if="q.topic" class="trace-her-tip">· {{ q.topic }}</span>
+
+            <template v-if="q.status === 'answered'">
               <span class="trace-her-tip">你答「{{ q.answer?.answer }}」</span>
               <span class="trace-q-state">等她读…</span>
               <button
@@ -1206,19 +1219,10 @@ onBeforeUnmount(() => {
               <span class="trace-q-state" :data-belief="q.answer?.belief">{{ qBeliefWord(q.answer) }}</span>
               <template v-if="qPersuaded(q)">
                 <span class="trace-her-tip">{{ qLanded(q)?.word || "已记进旧简" }}</span>
-                <a
-                  v-if="qLanded(q)"
-                  class="trace-her-topic"
-                  :href="qLanded(q).to"
-                >去{{ qLanded(q).label }}改口</a>
+                <span v-if="qLanded(q)" class="trace-her-tip">点问题去改口。</span>
               </template>
               <template v-else>
-                <button
-                  type="button"
-                  class="trace-her-topic is-plain"
-                  :disabled="qBusy"
-                  @click="useAsTopic(q)"
-                >作为话题</button>
+                <span class="trace-her-tip">点问题当话题聊。</span>
                 <button
                   type="button"
                   class="trace-her-topic is-plain"
@@ -1226,6 +1230,14 @@ onBeforeUnmount(() => {
                   @click="dismissQ(q)"
                 >不理</button>
               </template>
+            </template>
+            <template v-else-if="q.status === 'asking'">
+              <button
+                type="button"
+                class="trace-her-topic is-plain"
+                :disabled="qBusy"
+                @click="dismissQ(q)"
+              >不理</button>
             </template>
           </p>
           <button
