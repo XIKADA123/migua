@@ -57,14 +57,11 @@ def tidy_reply(text: str, limit: int) -> str:
             text = text[:index].rstrip("，,、。 ")
     if len(text) <= limit:
         return text
-    window = min(len(text), int(limit * 1.8))
+    window = min(len(text), int(limit * 2))
     cut = max(text.rfind(mark, 0, window) for mark in "。！？!?\n")
-    if cut >= int(limit * 0.5):
+    if cut > 0:
         return text[: cut + 1].strip()
-    end = re.search(r"[。！？!?\n]", text)
-    if end:
-        return text[: end.end()].strip()
-    return text.rstrip("，,、；;：: ")
+    return text.strip()
 
 log = logging.getLogger("qa")
 

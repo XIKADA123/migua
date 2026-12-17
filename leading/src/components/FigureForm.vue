@@ -501,6 +501,7 @@ onMounted(async () => {
   const startedAt = performance.now();
   layout();
   window.addEventListener("resize", layout);
+  document.addEventListener("visibilitychange", onVisibility);
   // 首帧尺寸可能是 0（外层还没排好），尺寸一稳定就重新量，金粒才有地方绕
   if (window.ResizeObserver && stage.value) {
     stageObserver = new ResizeObserver(() => layout());
@@ -584,7 +585,23 @@ watch(
   }
 );
 
+// 切标签 / 最小化回来：短暂离开只恢复渲染；离开久了重播一次显形，用金粒盖住重新合成那几帧
+let hiddenAt = 0;
+function onVisibility() {
+  if (document.hidden) {
+    hiddenAt = performance.now();
+    controller?.stop();
+    return;
+  }
+  const away = hiddenAt ? performance.now() - hiddenAt : 0;
+  hiddenAt = 0;
+  if (!controller || !props.interactive) return;
+  controller.start();
+  if (away > 8000) replay();
+}
+
 onBeforeUnmount(() => {
+  document.removeEventListener("visibilitychange", onVisibility);
   window.removeEventListener("resize", layout);
   stageObserver?.disconnect();
   stageObserver = null;
