@@ -149,17 +149,28 @@ const selectedPeak = computed(
   () => peaks.value.find((peak) => peak.id === selectedId.value) || null,
 );
 
-// 输入框左边：默认开新话题，也可以直接接上一次聊的那个话题
+// 输入框左边只有一个按钮，来回切两档：新话题 ↔ 接上一次；点了她抛的话题才叫「已选择话题」
+const topicMode = ref("new");
 const lastTopic = computed(() => {
   const list = peaks.value.filter((peak) => peak?.topic?.title);
   return String(list[list.length - 1]?.topic?.title || "");
 });
-function pickLastTopic() {
-  if (lastTopic.value) pendingTopic.value = lastTopic.value;
-  inputRef.value?.focus();
-}
-function clearTopicPick() {
-  pendingTopic.value = "";
+const sendTopic = computed(() =>
+  pendingTopic.value || (topicMode.value === "continue" ? lastTopic.value : ""),
+);
+const topicLabel = computed(() => {
+  if (pendingTopic.value) return "已选择话题";
+  return topicMode.value === "continue" ? "接上一次" : "新话题";
+});
+function cycleTopic() {
+  if (pendingTopic.value) {
+    pendingTopic.value = "";
+    topicMode.value = "new";
+  } else if (topicMode.value === "continue") {
+    topicMode.value = "new";
+  } else if (lastTopic.value) {
+    topicMode.value = "continue";
+  }
   inputRef.value?.focus();
 }
 
@@ -383,6 +394,7 @@ function settleInitiative() {
     initiativeState.value = markInitiativeAnswered(initiative.value.ts);
   }
   pendingTopic.value = "";
+  topicMode.value = "new";
   replyTarget.value = null;
 }
 
@@ -792,7 +804,7 @@ async function send() {
   startLive(text);
 
   try {
-    const result = await api.ask(text, pendingTopic.value, replyTo);
+    const result = await api.ask(text, sendTopic.value, replyTo);
     if (result?.queued) {
       // 202 排队：她还在忙。话已进队列，盯 /api/queue 轮询，不伪造一条她没说过的回答
       awaiting.value = true;
@@ -1264,23 +1276,13 @@ onBeforeUnmount(() => {
       </div>
       <div class="trace-rule" aria-hidden="true"></div>
       <div class="trace-form">
-        <span v-if="!pendingTopic" class="trace-topic-mode">
-          <span class="trace-topic-mode-k is-on">新话题</span>
-          <button
-            v-if="lastTopic"
-            type="button"
-            class="trace-topic-mode-k"
-            :title="`接「${lastTopic}」`"
-            @click="pickLastTopic"
-          >接上次</button>
-        </span>
         <button
-          v-else
           type="button"
-          class="trace-topic-mode-k is-on"
-          :title="`已接「${pendingTopic}」`"
-          @click="clearTopicPick"
-        >已选择话题</button>
+          class="trace-topic-mode-k"
+          :class="{ 'is-on': sendTopic }"
+          :title="pendingTopic ? `已接「${pendingTopic}」` : sendTopic ? `接「${sendTopic}」` : '开一个新话题'"
+          @click="cycleTopic"
+        >{{ topicLabel }}</button>
         <input
           ref="inputRef"
           v-model="question"
@@ -1369,13 +1371,7 @@ onBeforeUnmount(() => {
   flex: none;
   margin: 0;
 }
-/* 输入框左边：新话题 / 接上次；接上以后这一格只剩「已选择话题」 */
-.trace-topic-mode {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
+/* 输入框左边一个按钮来回切：新话题 ↔ 接上一次；点了她抛的话题才是「已选择话题」 */
 .trace-topic-mode-k {
   flex: none;
   padding: 0;
