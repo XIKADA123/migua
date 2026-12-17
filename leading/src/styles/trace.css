@@ -132,6 +132,20 @@
   }
 }
 
+/* 点长成峰、峰长成更高的峰：形状按 level 换，换的时候从基线重新升起 */
+.trace-peak-shape {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.trace-line:not(.is-inking) .trace-peak-shape {
+  animation: trace-peak-rise 0.42s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+/* 山顶那一点从基线滑到峰尖，别瞬移 */
+.trace-apex,
+.trace-apex-ring {
+  transition: cy 0.32s cubic-bezier(0.22, 0.61, 0.36, 1), r 0.2s ease;
+}
+
 /* 加载中先藏住「现在」，等扫头落定再亮起来。 */
 .trace-now-core,
 .trace-now-ring,

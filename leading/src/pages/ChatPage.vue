@@ -149,6 +149,20 @@ const selectedPeak = computed(
   () => peaks.value.find((peak) => peak.id === selectedId.value) || null,
 );
 
+// 输入框左边：默认开新话题，也可以直接接上一次聊的那个话题
+const lastTopic = computed(() => {
+  const list = peaks.value.filter((peak) => peak?.topic?.title);
+  return String(list[list.length - 1]?.topic?.title || "");
+});
+function pickLastTopic() {
+  if (lastTopic.value) pendingTopic.value = lastTopic.value;
+  inputRef.value?.focus();
+}
+function clearTopicPick() {
+  pendingTopic.value = "";
+  inputRef.value?.focus();
+}
+
 const viewItem = computed(() => {
   const peak = selectedPeak.value;
   if (!peak) return null;
@@ -1250,6 +1264,23 @@ onBeforeUnmount(() => {
       </div>
       <div class="trace-rule" aria-hidden="true"></div>
       <div class="trace-form">
+        <span v-if="!pendingTopic" class="trace-topic-mode">
+          <span class="trace-topic-mode-k is-on">新话题</span>
+          <button
+            v-if="lastTopic"
+            type="button"
+            class="trace-topic-mode-k"
+            :title="`接「${lastTopic}」`"
+            @click="pickLastTopic"
+          >接上次</button>
+        </span>
+        <button
+          v-else
+          type="button"
+          class="trace-topic-mode-k is-on"
+          :title="`已接「${pendingTopic}」`"
+          @click="clearTopicPick"
+        >已选择话题</button>
         <input
           ref="inputRef"
           v-model="question"
@@ -1337,5 +1368,29 @@ onBeforeUnmount(() => {
 .trace-form .trace-her-topic {
   flex: none;
   margin: 0;
+}
+/* 输入框左边：新话题 / 接上次；接上以后这一格只剩「已选择话题」 */
+.trace-topic-mode {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.trace-topic-mode-k {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.8;
+  color: rgba(171, 148, 122, 0.55);
+  cursor: pointer;
+}
+.trace-topic-mode-k.is-on {
+  color: rgba(216, 176, 106, 0.85);
+}
+.trace-topic-mode-k:hover {
+  color: var(--gold-bright);
 }
 </style>

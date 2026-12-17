@@ -250,33 +250,35 @@ onBeforeUnmount(() => {
         class="trace-peak-group"
         :style="{ '--d': `${peakDelay(peak)}ms` }"
       >
-        <template v-if="peak.level === 0">
-          <circle
-            class="trace-dot"
-            :class="{ active: selectedId === peak.id }"
-            :cx="peak.x"
-            :cy="TRACE_BASE"
-            :r="selectedId === peak.id ? 3.6 : 2.4"
-          />
-        </template>
-        <template v-else>
-          <line
-            class="trace-drop"
-            :class="`is-${peak.state}`"
-            :x1="peak.x"
-            :x2="peak.x"
-            :y1="peak.y"
-            :y2="TRACE_BASE"
-          />
-          <path class="trace-peak-path" :class="`is-${peak.state}`" :d="peak.path" />
-          <circle
-            v-if="peak.level === 3"
-            class="trace-crown"
-            :cx="peak.x"
-            :cy="peak.y"
-            r="5.6"
-          />
-        </template>
+        <g :key="`${peak.id}-${peak.level}`" class="trace-peak-shape">
+          <template v-if="peak.level === 0">
+            <circle
+              class="trace-dot"
+              :class="{ active: selectedId === peak.id }"
+              :cx="peak.x"
+              :cy="TRACE_BASE"
+              :r="selectedId === peak.id ? 3.6 : 2.4"
+            />
+          </template>
+          <template v-else>
+            <line
+              class="trace-drop"
+              :class="`is-${peak.state}`"
+              :x1="peak.x"
+              :x2="peak.x"
+              :y1="peak.y"
+              :y2="TRACE_BASE"
+            />
+            <path class="trace-peak-path" :class="`is-${peak.state}`" :d="peak.path" />
+            <circle
+              v-if="peak.level === 3"
+              class="trace-crown"
+              :cx="peak.x"
+              :cy="peak.y"
+              r="5.6"
+            />
+          </template>
+        </g>
         <circle
           v-if="selectedId === peak.id"
           class="trace-apex-ring"
