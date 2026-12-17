@@ -36,18 +36,29 @@ uv sync
 
 接口默认在 `http://127.0.0.1:5000`。第一次跑会自动补 `runtime/` 目录和种子文件。
 
-模型走自己的网关，需要在 `after/.env` 里填（这个文件不进版本库）：
+模型接的是 OpenAI 兼容的 HTTP 接口，不绑定厂商，换谁家都行。配置写在 `after/.env`（不进版本库）：
 
-```
+```ini
+# 一把 key 一行，编号从 1 开始连着写，只填一把也行
+# 后端按顺序轮流用，撞上限流会自动换下一把
 MILUAN_LLM_KEY_1=...
 MILUAN_LLM_KEY_2=...
-MILUAN_LLM_BASE_URL=https://open.bigmodel.cn/api/paas/v4
-MILUAN_LLM_CHAT_MODEL=glm-4-flash
-MILUAN_LLM_BATCH_MODEL=glm-4-flash
-MILUAN_LLM_BATCH_ENDPOINT=/v4/chat/completions
+
+# 网关地址：填到版本号那一级，不要带 /chat/completions
+MILUAN_LLM_BASE_URL=...
+
+# 对话模型：能听懂中文、支持多轮，记得住前几轮上下文
+MILUAN_LLM_CHAT_MODEL=...
+
+# 批量打分模型：能按格式稳定吐 JSON 的便宜模型
+# 网关没有批量接口，就跟上面那个填一样
+MILUAN_LLM_BATCH_MODEL=...
+
+# 批量接口路径：按网关文档填，不填默认 /chat/completions
+MILUAN_LLM_BATCH_ENDPOINT=...
 ```
 
-填几把 key 都行，编号连着写，后端会轮流用。
+换模型只改地址和两个模型名，代码不用动。
 
 前端：
 
