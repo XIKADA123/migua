@@ -1,0 +1,541 @@
+/* 报告页 · 线账 LEDGER：三个数、五根线、八条词、一行合计 */
+
+.sheet-body:has(.rp-page) {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+
+.rp-page {
+  position: absolute;
+  left: 50%;
+  top: 96px;
+  bottom: 0;
+  width: min(1190px, 100%);
+  box-sizing: border-box;
+  transform: translateX(-50%);
+  transform-origin: 50% 50%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.rp-head {
+  flex: none;
+  height: auto;
+  min-height: 120px;
+  padding-top: 32px;
+  padding-bottom: 12px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--gold-dim);
+}
+.rp-head-meta {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-left: auto;
+  color: var(--gold-dim);
+}
+.rp-date {
+  display: flex;
+  align-items: center;
+  margin-left: 14px;
+  color: var(--dim);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+}
+.rp-turn {
+  background: none;
+  border: none;
+  padding: 0 4px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 500;
+  color: var(--dim);
+  transition: color 0.25s;
+}
+.rp-turn:hover {
+  color: var(--gold);
+}
+.rp-date b {
+  font-weight: 400;
+  color: var(--dim);
+  margin: 0 4px;
+}
+
+.rp-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.rp-sum {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  white-space: nowrap;
+}
+.rp-term { display: flex; align-items: center; }
+.rp-term b {
+  font-family: var(--serif), "Georgia", "Palatino Linotype", serif;
+  font-size: clamp(88px, 6.4vw, 128px);
+  line-height: 0.85;
+  font-weight: 700;
+  color: var(--text);
+  -webkit-text-stroke: 1px transparent;
+  transition: color 0.5s ease, -webkit-text-stroke-color 0.5s ease, opacity 0.5s ease;
+  display: inline-block;
+  min-width: 0;
+  text-align: left;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.rp-term.result b { color: var(--gold); }
+.rp-arrow {
+  font-family: var(--mono);
+  font-size: 30px;
+  line-height: 1;
+  color: var(--gold-dim);
+  transition: opacity 0.5s ease;
+}
+/* 加载：数字为空心线稿，描边/填充各 0.5s 渐变，落定后从线稿填成实心 */
+.rp-sum.writing .rp-term b {
+  color: transparent;
+  -webkit-text-stroke-color: var(--gold-dim);
+  animation: rp-digit-breathe 1.5s ease-in-out infinite;
+}
+.rp-sum.writing .rp-arrow { opacity: 0.35; }
+@keyframes rp-digit-breathe {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 0.95; }
+}
+.rp-sum.no-data .rp-term b { color: var(--faint); -webkit-text-stroke: 0; animation: none; }
+.rp-sum.no-data .rp-arrow { opacity: 0.3; }
+
+.rp-brief {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-top: 30px;
+}
+.rp-say {
+  flex: 1 1 520px;
+  min-width: min(420px, 100%);
+  margin-top: 0;
+  font-family: var(--serif);
+  font-size: 18px;
+  line-height: 1.8;
+  color: var(--text);
+  white-space: nowrap;
+}
+.rp-say em {
+  font-style: normal;
+  color: var(--gold);
+}
+
+.rp-mid {
+  flex: none;
+}
+.rp-lines {
+  flex: none;
+  margin-top: 38px;
+}
+.rp-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  margin-bottom: 0;
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  color: var(--dim);
+}
+.rp-pager span { min-width: 160px; text-align: center; }
+.rp-pager button {
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--hair-2);
+  color: var(--dim);
+  padding: 2px 0;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: color 0.25s, border-color 0.25s;
+}
+.rp-pager button:hover:not(:disabled) { color: var(--gold); border-color: var(--gold); }
+.rp-pager button:disabled { opacity: 0.3; cursor: not-allowed; }
+.rp-linehead {
+  display: grid;
+  grid-template-columns: 38px 1fr 168px;
+  align-items: center;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--hair);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: rgba(200, 178, 150, 0.65);
+}
+.rp-linehead span:last-child {
+  text-align: right;
+}
+.rp-line {
+  display: grid;
+  grid-template-columns: 38px 1fr 168px;
+  align-items: center;
+  padding: 15px 0;
+}
+.rp-no {
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 500;
+  color: rgba(200, 178, 150, 0.78);
+}
+.rp-no.partial {
+  color: rgba(224, 73, 47, 0.7);
+}
+.rp-track {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.rp-rule {
+  position: relative;
+  flex: none;
+  height: 1px;
+  background: rgba(240, 219, 187, 0.28);
+  transform-origin: left;
+  animation: rp-grow 420ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  animation-delay: calc(var(--i) * 70ms);
+}
+.rp-gold {
+  position: absolute;
+  left: 0;
+  top: -1px;
+  height: 3px;
+  background: var(--gold);
+}
+.rp-tail {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 500;
+  color: rgba(200, 178, 150, 0.78);
+}
+.rp-zero {
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 500;
+  color: rgba(171, 148, 122, 0.68);
+}
+.rp-result {
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: rgba(200, 178, 150, 0.75);
+  white-space: nowrap;
+}
+.rp-result b {
+  font-weight: 400;
+  color: var(--gold);
+}
+.rp-result.partial {
+  color: var(--red);
+}
+.rp-result.empty {
+  color: var(--faint);
+}
+@keyframes rp-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.rp-ph-line {
+  height: 45px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 0;
+}
+.rp-ph-line i {
+  display: block;
+  width: 62%;
+  height: 1px;
+  background: rgba(240, 219, 187, 0.07);
+}
+
+.rp-learned {
+  flex: none;
+  margin-top: 38px;
+}
+.rp-lh {
+  display: flex;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: rgba(200, 178, 150, 0.7);
+  margin-bottom: 14px;
+}
+.rp-lh .rp-note {
+  margin-left: 14px;
+  color: rgba(171, 148, 122, 0.6);
+}
+.rp-lh i {
+  flex: 1;
+  height: 1px;
+  background: var(--hair);
+  margin-left: 14px;
+}
+.rp-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 56px;
+}
+.rp-item {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(240, 219, 187, 0.07);
+  min-width: 0;
+}
+.rp-item b {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--sans);
+  font-size: 14.5px;
+  line-height: 1.7;
+  font-weight: 400;
+  color: rgba(240, 229, 211, 0.96);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-item em {
+  flex: none;
+  font-family: var(--mono);
+  font-style: normal;
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: rgba(200, 178, 150, 0.62);
+}
+.rp-empty {
+  font-family: var(--sans);
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--dim);
+  padding: 8px 0;
+}
+
+.rp-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 24px 0 46px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  color: rgba(200, 178, 150, 0.68);
+}
+.rp-foot em {
+  font-style: normal;
+  color: var(--gold);
+}
+
+.rp-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--serif);
+  font-size: 18px;
+  line-height: 1.8;
+  color: var(--text);
+}
+
+@media (max-width: 1240px) {
+  .rp-page { padding: 0 clamp(18px, 3vw, 28px); }
+  .rp-say { white-space: normal; }
+}
+
+@media (max-width: 700px) {
+  .rp-head { gap: 8px; font-size: 10.5px; }
+  .rp-pager { gap: 8px; font-size: 10px; }
+  .rp-pager span { min-width: 0; }
+  .rp-head-meta { font-size: 10.5px; }
+}
+
+@media (max-height: 900px) {
+  .rp-brief,
+  .rp-lines,
+  .rp-learned {
+    margin-top: 14px;
+  }
+  .rp-head { min-height: 96px; padding-top: 22px; }
+  .rp-term b { font-size: clamp(76px, 5.6vw, 108px); }
+  .rp-arrow { font-size: 26px; }
+  .rp-say { font-size: 17px; }
+  .rp-line { padding: 10px 0; }
+  .rp-item { padding: 6px 0; }
+  .rp-foot { padding: 14px 0 20px; }
+}
+
+.rp-page.is-compact .rp-head { min-height: 96px; padding-top: 22px; }
+.rp-page.is-compact .rp-term b { font-size: clamp(76px, 5.6vw, 108px); }
+.rp-page.is-compact .rp-arrow { font-size: 26px; top: -4px; }
+.rp-page.is-compact .rp-brief,
+.rp-page.is-compact .rp-lines,
+.rp-page.is-compact .rp-learned { margin-top: 14px; }
+.rp-page.is-compact .rp-say { font-size: 17px; }
+.rp-page.is-compact .rp-line { padding: 10px 0; }
+.rp-page.is-compact .rp-item { padding: 6px 0; }
+.rp-page.is-compact .rp-foot { padding: 14px 0 20px; }
+
+.rp-page.is-tight .rp-head { min-height: 72px; padding-top: 14px; padding-bottom: 4px; }
+.rp-page.is-tight .rp-sum { margin-top: 0; gap: 20px; }
+.rp-page.is-tight .rp-term b { font-size: clamp(64px, 4.8vw, 88px); letter-spacing: -0.03em; }
+.rp-page.is-tight .rp-arrow { font-size: 22px; }
+.rp-page.is-tight .rp-brief { margin-top: 6px; }
+.rp-page.is-tight .rp-say { margin-top: 0; font-size: 14px; line-height: 1.5; }
+.rp-page.is-tight .rp-lines,
+.rp-page.is-tight .rp-learned { margin-top: 10px; }
+.rp-page.is-tight .rp-pager { margin-bottom: 0; gap: 8px; font-size: 10.5px; line-height: 1.4; }
+.rp-page.is-tight .rp-pager span { min-width: 100px; }
+.rp-page.is-tight .rp-pager button { font-size: 10.5px; }
+.rp-page.is-tight .rp-linehead { padding-bottom: 4px; font-size: 10.5px; }
+.rp-page.is-tight .rp-line { padding: 5px 0; }
+.rp-page.is-tight .rp-no { font-size: 11.5px; }
+
+/* 加载 = 誊写落账：单一真实布局，sweeping 时为「未写入」态 */
+
+.rp-write-line {
+  flex: 1 1 520px;
+  min-width: min(420px, 100%);
+  height: 32px;
+  display: flex;
+  align-items: center;
+}
+.rp-write-track {
+  position: relative;
+  display: block;
+  width: 340px;
+  max-width: 70%;
+  height: 1px;
+  background: var(--hair);
+}
+
+.rp-write-head {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 2px;
+  height: 12px;
+  background: linear-gradient(180deg, transparent, var(--gold) 50%, transparent);
+  box-shadow: 0 0 6px rgba(216, 176, 106, 0.55);
+  transform: translateY(-50%);
+  animation: rp-head-sweep 1.2s linear infinite;
+}
+@keyframes rp-head-sweep {
+  from { left: 0; }
+  to { left: calc(100% - 2px); }
+}
+
+/* —— 线账占位行：与正式行完全同 grid，基线 + 笔尖逐行扫过 —— */
+.rp-rule.ph-baseline {
+  animation: none;
+  width: 62%;
+  background: var(--hair);
+}
+.rp-line .rp-write-head {
+  animation-delay: calc(var(--i) * 0.12s);
+}
+.rp-no.hollow::after,
+.rp-result.hollow::after {
+  content: "";
+  display: inline-block;
+  height: 1px;
+  background: var(--hair-2);
+  vertical-align: middle;
+  opacity: 0.6;
+}
+.rp-no.hollow::after { width: 14px; }
+.rp-result.hollow::after { width: 44px; background: var(--hair); }
+
+/* —— 学习列表：占位细线 → 落定后标题逐行浮现 —— */
+.ph-item { pointer-events: none; }
+.ph-item i {
+  display: block;
+  height: 12px;
+  width: 80%;
+  background: rgba(240, 219, 187, 0.08);
+}
+.ph-item em { visibility: hidden; }
+.rp-list .rp-item {
+  animation: rp-item-in 0.45s ease-out both;
+  animation-delay: calc(var(--i) * 45ms);
+}
+@keyframes rp-item-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-write-head { animation: none; opacity: 0; }
+  .rp-list .rp-item { animation: none; }
+  .rp-sum.writing .rp-term b { animation: none; }
+  .rp-sum .rp-term b { transition: color 0.2s ease, -webkit-text-stroke-color 0.2s ease; }
+}
+
+.rp-page.is-tight .rp-tail,
+.rp-page.is-tight .rp-zero { font-size: 11.5px; }
+.rp-page.is-tight .rp-result { font-size: 11px; }
+.rp-page.is-tight .rp-lh { margin-bottom: 4px; font-size: 10.5px; }
+.rp-page.is-tight .rp-list { column-gap: 18px; }
+.rp-page.is-tight .rp-item { padding: 3px 0; gap: 8px; }
+.rp-page.is-tight .rp-item b { font-size: 12px; line-height: 1.5; }
+.rp-page.is-tight .rp-item em { font-size: 9.5px; }
+.rp-page.is-tight .rp-foot { padding: 6px 0 8px; font-size: 10px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-rule {
+    animation: none;
+  }
+}

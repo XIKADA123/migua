@@ -1,0 +1,1896 @@
+{
+  "v": 1,
+  "active": "默认",
+  "gazeCenter": {
+    "x": 0.496,
+    "y": 0.114
+  },
+  "list": [
+    {
+      "name": "默认",
+      "base": {
+        "gazeX": 0.33,
+        "gazeY": 0.05,
+        "headYaw": 3.5,
+        "headPitch": 0,
+        "headRoll": 0,
+        "bodyYaw": 0,
+        "blink": 0,
+        "blinkL": 0,
+        "blinkR": 0,
+        "eyeSmile": 0,
+        "eyeWide": 0,
+        "starry": 0,
+        "mouthOpen": 0,
+        "mouthForm": -1,
+        "mouthFunnel": 0,
+        "mouthPucker": 0,
+        "mouthPout": 0,
+        "mouthX": -1,
+        "breath": 0.5,
+        "sway": 0,
+        "browRaise": 0,
+        "browAngle": 0,
+        "browForm": 0,
+        "smile": 0,
+        "exprIndex": 2,
+        "mouthShape": 6
+      },
+      "overrides": [
+        "mouthShape",
+        "exprIndex"
+      ],
+      "layerOverrides": {
+        "eye_R_sclera": {
+          "manual": {
+            "dx": 9,
+            "dy": 4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1.11
+          },
+          "frameManual": [
+            {
+              "param": "gazeX",
+              "frames": {
+                "0": {},
+                "1": {
+                  "sx": 0.95,
+                  "dx": -3
+                },
+                "-1": {
+                  "sx": 1.1,
+                  "dx": -2
+                }
+              }
+            },
+            {
+              "param": "gazeY",
+              "frames": {
+                "0": {},
+                "1": {
+                  "sy": 0.9,
+                  "dy": -8,
+                  "dx": -4
+                }
+              }
+            },
+            {
+              "param": "blinkR",
+              "frames": {
+                "0": {},
+                "1": {
+                  "sy": 0,
+                  "dy": -8
+                }
+              }
+            }
+          ],
+          "anim": [
+            {
+              "param": "exprIndex",
+              "from": 0,
+              "to": 0.5,
+              "alpha": [
+                1,
+                0
+              ]
+            },
+            {
+              "param": "blinkR",
+              "from": 0,
+              "to": 1,
+              "alpha": [
+                1,
+                0
+              ]
+            }
+          ],
+          "pivot": [
+            933,
+            246
+          ]
+        },
+        "eye_R_iris": {
+          "manual": {
+            "dx": -2,
+            "dy": 1,
+            "rot": 3,
+            "sx": 1,
+            "sy": 1
+          },
+          "frameManual": [
+            {
+              "param": "gazeX",
+              "frames": {
+                "0": {},
+                "1": {
+                  "dx": 15,
+                  "sx": 0.9,
+                  "sy": 0.9,
+                  "dy": -18
+                },
+                "-1": {
+                  "sx": 0.87,
+                  "sy": 0.87,
+                  "dy": -24,
+                  "dx": -6,
+                  "rot": 2
+                }
+              }
+            },
+            {
+              "param": "gazeY",
+              "frames": {
+                "0": {},
+                "1": {
+                  "dy": -12,
+                  "dx": -3
+                },
+                "-1": {
+                  "dy": 7
+                }
+              }
+            }
+          ]
+        },
+        "brow_R": {
+          "manual": {
+            "dx": 22,
+            "dy": -22,
+            "rot": -5,
+            "sx": 1,
+            "sy": 0.85
+          },
+          "frameManual": [
+            {
+              "param": "gazeX",
+              "frames": {
+                "0": {},
+                "1": {
+                  "rot": 2.5,
+                  "dy": 0,
+                  "dx": -3
+                },
+                "-1": {
+                  "dy": -2,
+                  "dx": -24,
+                  "rot": 6
+                }
+              }
+            },
+            {
+              "param": "gazeY",
+              "frames": {
+                "0": {},
+                "1": {
+                  "dx": -22,
+                  "dy": -38,
+                  "rot": 8.5,
+                  "sy": 0.85
+                }
+              }
+            },
+            {
+              "param": "blinkR",
+              "frames": {
+                "0": {},
+                "1": {
+                  "dy": -1,
+                  "dx": -42,
+                  "rot": 9
+                }
+              }
+            }
+          ],
+          "anim": [
+            {
+              "param": "exprIndex",
+              "from": 0,
+              "to": 0.5,
+              "alpha": [
+                1,
+                0
+              ]
+            },
+            {
+              "param": "browAngle",
+              "from": 0,
+              "to": 1,
+              "rot": 8
+            },
+            {
+              "param": "browAngle",
+              "from": 0,
+              "to": -1,
+              "rot": -8
+            },
+            {
+              "param": "browRaise",
+              "from": 0,
+              "to": 1,
+              "dy": -3
+            },
+            {
+              "param": "browRaise",
+              "from": 0,
+              "to": -1,
+              "dy": 3
+            },
+            {
+              "param": "blinkR",
+              "from": 0,
+              "to": 1,
+              "dx": 0,
+              "dy": 0,
+              "sx": 1,
+              "sy": 1,
+              "rot": 0,
+              "alpha": [
+                1,
+                0
+              ]
+            }
+          ]
+        },
+        "eye_R_lash_upper": {
+          "manual": {
+            "dx": 24,
+            "dy": 5,
+            "rot": -5.5,
+            "sx": 1,
+            "sy": 1
+          },
+          "frameManual": [
+            {
+              "param": "gazeX",
+              "frames": {
+                "0": {},
+                "1": {
+                  "dx": 4,
+                  "sx": 0.95,
+                  "sy": 1,
+                  "dy": 0
+                },
+                "-1": {
+                  "sx": 1.1,
+                  "dx": -2,
+                  "dy": 0
+                }
+              }
+            },
+            {
+              "param": "gazeY",
+              "frames": {
+                "0": {},
+                "1": {
+                  "sy": 0.85,
+                  "dy": -36
+                },
+                "-1": {
+                  "dx": 0,
+                  "dy": 1
+                }
+              }
+            },
+            {
+              "param": "blinkR",
+              "frames": {
+                "0": {},
+                "1": {
+                  "dy": -128,
+                  "sy": 0.33
+                }
+              }
+            }
+          ],
+          "anim": [
+            {
+              "param": "exprIndex",
+              "from": 0,
+              "to": 0.5,
+              "alpha": [
+                1,
+                0
+              ]
+            },
+            {
+              "param": "blinkR",
+              "from": 0,
+              "to": 1,
+              "alpha": [
+                1,
+                0
+              ]
+            },
+            {
+              "param": "eyeWide",
+              "from": 0,
+              "to": 1,
+              "dy": -1.5
+            }
+          ]
+        },
+        "eye_R_lash_lower": {
+          "manual": {
+            "dx": 23,
+            "dy": 8,
+            "rot": -5.5,
+            "sx": 1,
+            "sy": 1
+          },
+          "frameManual": [
+            {
+              "param": "gazeX",
+              "frames": {
+                "0": {},
+                "1": {
+                  "dy": 0,
+                  "dx": 1
+                },
+                "-1": {
+                  "dy": 1
+                }
+              }
+            },
+            {
+              "param": "gazeY",
+              "frames": {
+                "0": {},
+                "1": {
+                  "dy": -9,
+                  "dx": 1
+                }
+              }
+            }
+          ]
+        },
+        "eye_closed_R": {
+          "manual": {
+            "dx": -20,
+            "dy": -5,
+            "rot": 5.5,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "eye_L_iris": {
+          "manual": {
+            "dx": 1,
+            "dy": 2,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          },
+          "frameManual": [
+            {
+              "param": "gazeY",
+              "frames": {
+                "0": {},
+                "1": {
+                  "dy": -14,
+                  "dx": -2
+                },
+                "-1": {
+                  "dy": 6,
+                  "dx": -2
+                }
+              }
+            },
+            {
+              "param": "gazeX",
+              "frames": {
+                "0": {},
+                "1": {
+                  "sy": 0.95,
+                  "sx": 0.95,
+                  "dy": -9,
+                  "dx": 2
+                },
+                "-1": {
+                  "dx": -16,
+                  "sx": 0.95,
+                  "sy": 0.95,
+                  "dy": -12
+                }
+              }
+            }
+          ]
+        },
+        "eye_L_lash_lower": {
+          "frameManual": [
+            {
+              "param": "gazeX",
+              "frames": {
+                "0": {},
+                "1": {
+                  "dy": 1,
+                  "dx": 2
+                },
+                "-1": {
+                  "dy": 0,
+                  "dx": -6,
+                  "sx": 0.95
+                }
+              }
+            },
+            {
+              "param": "gazeY",
+              "frames": {
+                "0": {},
+                "1": {
+                  "dy": -10,
+                  "dx": -6,
+                  "sx": 0.9
+                }
+              }
+            }
+          ],
+          "manual": {
+            "dx": 2,
+            "dy": 2,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "eye_L_sclera": {
+          "frameManual": [
+            {
+              "param": "gazeX",
+              "frames": {
+                "0": {},
+                "1": {
+                  "sx": 1.1,
+                  "dx": 7,
+                  "dy": 0
+                },
+                "-1": {
+                  "sx": 0.95,
+                  "dx": -6
+                }
+              }
+            },
+            {
+              "param": "gazeY",
+              "frames": {
+                "0": {},
+                "1": {
+                  "sy": 0.9,
+                  "dy": -29
+                }
+              }
+            },
+            {
+              "param": "blinkL",
+              "frames": {
+                "0": {},
+                "1": {
+                  "sy": 0.13,
+                  "dy": -169
+                }
+              }
+            }
+          ],
+          "anim": [
+            {
+              "param": "exprIndex",
+              "from": 0,
+              "to": 0.5,
+              "alpha": [
+                1,
+                0
+              ],
+              "dx": 0,
+              "rot": 0
+            },
+            {
+              "param": "blinkL",
+              "from": 0,
+              "to": 1,
+              "alpha": [
+                1,
+                0
+              ],
+              "dx": 0,
+              "rot": 0
+            }
+          ],
+          "parallax": 0.42,
+          "headWeight": 1,
+          "bodyWeight": 0.5,
+          "breathWeight": 0.3,
+          "manual": {
+            "dx": 0,
+            "dy": 21,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1.11
+          }
+        },
+        "eye_L_lash_upper": {
+          "frameManual": [
+            {
+              "param": "gazeX",
+              "frames": {
+                "0": {},
+                "1": {
+                  "sy": 1.1,
+                  "dy": 18,
+                  "dx": 1
+                },
+                "-1": {
+                  "sx": 0.95,
+                  "dx": -6,
+                  "dy": 1
+                }
+              }
+            },
+            {
+              "param": "gazeY",
+              "frames": {
+                "0": {},
+                "1": {
+                  "sx": 1,
+                  "dy": -36,
+                  "dx": 1,
+                  "sy": 0.85
+                }
+              }
+            },
+            {
+              "param": "blinkL",
+              "frames": {
+                "0": {},
+                "1": {
+                  "sy": 0.27,
+                  "dy": -133
+                }
+              }
+            }
+          ],
+          "anim": [
+            {
+              "param": "exprIndex",
+              "from": 0,
+              "to": 0.5,
+              "alpha": [
+                1,
+                0
+              ]
+            },
+            {
+              "param": "blinkL",
+              "from": 0,
+              "to": 1,
+              "alpha": [
+                1,
+                0
+              ]
+            },
+            {
+              "param": "eyeWide",
+              "from": 0,
+              "to": 1,
+              "dy": -1.5
+            }
+          ]
+        },
+        "brow_L": {
+          "frameManual": [
+            {
+              "param": "gazeX",
+              "frames": {
+                "0": {},
+                "1": {
+                  "sy": 1,
+                  "dy": -2,
+                  "dx": 4,
+                  "sx": 1,
+                  "rot": -1.5
+                },
+                "-1": {
+                  "dy": 0,
+                  "dx": -4,
+                  "rot": 0
+                }
+              }
+            },
+            {
+              "param": "gazeY",
+              "frames": {
+                "0": {},
+                "1": {
+                  "rot": -10.5,
+                  "dy": -19,
+                  "dx": 29
+                },
+                "-1": {
+                  "dy": 1,
+                  "dx": 3
+                }
+              }
+            },
+            {
+              "param": "blinkL",
+              "frames": {
+                "0": {},
+                "1": {
+                  "dy": 3,
+                  "dx": 21,
+                  "sx": 1,
+                  "rot": -3.5
+                }
+              }
+            }
+          ],
+          "manual": {
+            "dx": 3,
+            "dy": 2,
+            "rot": -1,
+            "sx": 1,
+            "sy": 1
+          },
+          "anim": [
+            {
+              "param": "exprIndex",
+              "from": 0,
+              "to": 0.5,
+              "alpha": [
+                1,
+                0
+              ]
+            },
+            {
+              "param": "browAngle",
+              "from": 0,
+              "to": 1,
+              "rot": -8
+            },
+            {
+              "param": "browAngle",
+              "from": 0,
+              "to": -1,
+              "rot": 8
+            },
+            {
+              "param": "browRaise",
+              "from": 0,
+              "to": 1,
+              "dy": -3
+            },
+            {
+              "param": "browRaise",
+              "from": 0,
+              "to": -1,
+              "dy": 3
+            },
+            {
+              "param": "blinkL",
+              "from": 0,
+              "to": 1,
+              "dx": 0,
+              "dy": 0,
+              "sx": 1,
+              "sy": 1,
+              "rot": 0,
+              "alpha": [
+                1,
+                0
+              ]
+            }
+          ]
+        },
+        "head": {
+          "frameManual": [
+            {
+              "param": "headYaw",
+              "frames": {
+                "0": {},
+                "30": {
+                  "sx": 0.95
+                },
+                "-30": {
+                  "sx": 0.95
+                }
+              }
+            },
+            {
+              "param": "gazeX",
+              "frames": {
+                "0": {},
+                "1": {
+                  "rot": -1.5
+                },
+                "-1": {
+                  "rot": 1.5
+                }
+              }
+            }
+          ],
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "ear_feather_R": {
+          "frameManual": [
+            {
+              "param": "headYaw",
+              "frames": {
+                "0": {},
+                "30": {
+                  "rot": 7.5,
+                  "dy": 0,
+                  "dx": 0
+                },
+                "-30": {
+                  "rot": 7.5,
+                  "dy": 0,
+                  "dx": 0
+                }
+              }
+            }
+          ],
+          "pivot": [
+            978,
+            247
+          ],
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "bangs_L": {
+          "animPivot": [
+            862,
+            85
+          ],
+          "frameManual": [
+            {
+              "param": "headYaw",
+              "frames": {
+                "0": {},
+                "30": {
+                  "rot": -5.5,
+                  "dy": 4,
+                  "dx": 18
+                },
+                "-30": {
+                  "rot": 5,
+                  "dy": 14,
+                  "dx": -22
+                }
+              }
+            }
+          ],
+          "bendFreq": 1.95,
+          "bendAmp": 5,
+          "parallax": 0.52,
+          "headWeight": 1.03,
+          "bodyWeight": 0.75,
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "ear_feather_L": {
+          "bendAmp": -10,
+          "bendFreq": 1,
+          "bendPhase": 0.6,
+          "parallax": 0.46,
+          "headWeight": 1,
+          "bodyWeight": 0.5,
+          "breathWeight": 0.32,
+          "frameManual": [
+            {
+              "param": "headYaw",
+              "frames": {
+                "0": {},
+                "30": {
+                  "rot": -7.5,
+                  "dy": 0,
+                  "dx": 0
+                },
+                "-30": {
+                  "rot": -7.5,
+                  "dy": 0,
+                  "dx": 0
+                }
+              }
+            }
+          ],
+          "pivot": [
+            803,
+            261
+          ],
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "bangs_R": {
+          "frameManual": [
+            {
+              "param": "headYaw",
+              "frames": {
+                "0": {},
+                "30": {
+                  "rot": -13,
+                  "dy": 0,
+                  "dx": 62
+                },
+                "-30": {
+                  "rot": 8.5,
+                  "dy": -2,
+                  "dx": -49
+                }
+              }
+            }
+          ],
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "bangs_mid": {
+          "frameManual": [
+            {
+              "param": "headYaw",
+              "frames": {
+                "0": {},
+                "30": {
+                  "rot": -6.5,
+                  "dy": 7,
+                  "dx": 32
+                },
+                "-30": {
+                  "rot": 10,
+                  "dy": 9,
+                  "dx": -44
+                }
+              }
+            }
+          ],
+          "pivot": [
+            864,
+            112
+          ],
+          "bendFreq": 0.9,
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "eye_closed_L": {
+          "manual": {
+            "dx": 5,
+            "dy": 2,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          },
+          "parallax": 0.42,
+          "headWeight": 1,
+          "bodyWeight": 0.5,
+          "breathWeight": 0.3
+        },
+        "mouth_2": {
+          "manual": {
+            "dx": -1,
+            "dy": 3,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "side_hair_R": {
+          "bendAmp": -6,
+          "pivot": [
+            964,
+            157
+          ],
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "side_hair_L": {
+          "bendAmp": 6,
+          "bendFreq": 1,
+          "bendPhase": 0.6,
+          "parallax": 0.46,
+          "headWeight": 1,
+          "bodyWeight": 0.5,
+          "breathWeight": 0.32,
+          "pivot": [
+            803,
+            156
+          ],
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "neck": {
+          "headWeight": 0.72,
+          "parallax": 0.36,
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "collar_R_2": {
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "sx": 1,
+                  "rot": 8,
+                  "dy": 0,
+                  "dx": 0
+                },
+                "1": {
+                  "rot": -9,
+                  "dx": 0,
+                  "dy": 0
+                },
+                "0.5": {}
+              }
+            }
+          ],
+          "pivot": [
+            1020,
+            408
+          ]
+        },
+        "collar_R": {
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "sx": 1,
+                  "rot": 4.5,
+                  "dy": 0,
+                  "dx": 0
+                },
+                "1": {
+                  "rot": -5,
+                  "dx": 0,
+                  "dy": 0
+                },
+                "0.5": {}
+              }
+            }
+          ],
+          "pivot": [
+            1026,
+            418
+          ]
+        },
+        "collar_L_2": {
+          "bendAmp": -14,
+          "bendFreq": 0.95,
+          "bendPhase": 0.5,
+          "parallax": 0.18,
+          "bodyWeight": 0.8,
+          "breathWeight": 0.42,
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "sx": 1,
+                  "rot": -8.5,
+                  "dy": 0,
+                  "dx": 0
+                },
+                "1": {
+                  "rot": 9,
+                  "dx": 0,
+                  "dy": 0
+                },
+                "0.5": {}
+              }
+            }
+          ],
+          "pivot": [
+            746,
+            430
+          ]
+        },
+        "collar_L": {
+          "pivot": [
+            740,
+            466
+          ],
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "sx": 1,
+                  "rot": -3.5,
+                  "dy": 0,
+                  "dx": 0
+                },
+                "1": {
+                  "rot": 3,
+                  "dx": 0,
+                  "dy": 0
+                },
+                "0.5": {}
+              }
+            }
+          ],
+          "bendAmp": -12,
+          "bendFreq": 0.95,
+          "bendPhase": 0.5,
+          "parallax": 0.18,
+          "bodyWeight": 0.8,
+          "breathWeight": 0.42
+        },
+        "wing_R_2": {
+          "pivot": [
+            1082,
+            1267
+          ],
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "rot": 5.5,
+                  "dy": 0
+                },
+                "1": {
+                  "dy": 0,
+                  "rot": -5.5
+                },
+                "0.5": {}
+              }
+            }
+          ]
+        },
+        "wing_R": {
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "rot": -1.8
+                },
+                "1": {
+                  "rot": 1.8
+                },
+                "0.5": {}
+              }
+            }
+          ]
+        },
+        "belt_layer2": {
+          "pivot": [
+            959,
+            982
+          ],
+          "follow": {
+            "target": "knot_R",
+            "weight": 1
+          },
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "rot": 5
+                },
+                "1": {
+                  "rot": -2.5
+                },
+                "0.5": {}
+              }
+            }
+          ]
+        },
+        "tail_R": {
+          "pivot": [
+            936,
+            1030
+          ],
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "rot": 8
+                },
+                "1": {
+                  "rot": -3
+                },
+                "0.5": {}
+              }
+            }
+          ]
+        },
+        "knot_R": {
+          "bendAmp": -4.5
+        },
+        "pendant_rope_2": {
+          "bendAmp": 0,
+          "pivot": [
+            818,
+            767
+          ],
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "sx": 1,
+                  "rot": -13
+                },
+                "1": {
+                  "sx": 1,
+                  "rot": 13
+                },
+                "0.5": {}
+              }
+            }
+          ]
+        },
+        "pendant_ring": {
+          "bendAmp": 0,
+          "pivot": [
+            814,
+            893
+          ],
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "dy": -2,
+                  "dx": 16,
+                  "rot": -16
+                },
+                "1": {
+                  "dy": -2,
+                  "dx": -21,
+                  "rot": 16.5
+                },
+                "0.5": {}
+              }
+            }
+          ],
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "pendant_chain": {
+          "pivot": [
+            815,
+            853
+          ],
+          "follow": {
+            "target": "pendant_rope_2",
+            "weight": 1
+          },
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "dy": 5,
+                  "dx": 17,
+                  "rot": -9.5
+                },
+                "1": {
+                  "dy": 5,
+                  "dx": -18,
+                  "rot": 9
+                },
+                "0.5": {}
+              }
+            }
+          ],
+          "bendAmp": 3.5
+        },
+        "pendant_rope": {
+          "pivot": [
+            814,
+            949
+          ],
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "dy": -5,
+                  "dx": 25
+                },
+                "1": {
+                  "dy": -7,
+                  "dx": -37
+                },
+                "0.5": {}
+              }
+            }
+          ],
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "sleeve_L": {
+          "pivot": [
+            739,
+            542
+          ],
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "rot": 3
+                },
+                "1": {
+                  "rot": -2
+                },
+                "0.5": {}
+              }
+            }
+          ],
+          "bendAmp": 8
+        },
+        "sleeve_R": {
+          "bendAmp": -8,
+          "bendFreq": 0.95,
+          "bendPhase": 1.5,
+          "parallax": 0.18,
+          "bodyWeight": 0.8,
+          "breathWeight": 0.4,
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "rot": -3
+                },
+                "1": {
+                  "rot": 3.5
+                },
+                "0.5": {}
+              }
+            }
+          ],
+          "pivot": [
+            1049,
+            550
+          ]
+        },
+        "cuff_feather_L": {
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "dx": -21,
+                  "dy": -3,
+                  "rot": 5
+                },
+                "1": {
+                  "dy": 11,
+                  "dx": 22,
+                  "rot": 2
+                },
+                "0.5": {}
+              }
+            }
+          ],
+          "pivot": [
+            593,
+            989
+          ],
+          "bendAmp": -18,
+          "bendFreq": 0.95,
+          "bendPhase": 0.5,
+          "parallax": 0.18,
+          "bodyWeight": 0.8,
+          "breathWeight": 0.42
+        },
+        "hand_L": {
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "dx": -25,
+                  "dy": -5,
+                  "rot": 10
+                },
+                "1": {
+                  "dy": 2,
+                  "dx": 14,
+                  "rot": -3
+                },
+                "0.5": {}
+              }
+            }
+          ],
+          "pivot": [
+            589,
+            1009
+          ]
+        },
+        "hand_R": {
+          "bendAmp": 0,
+          "bendFreq": 0.95,
+          "bendPhase": 1.5,
+          "parallax": 0.18,
+          "bodyWeight": 0.8,
+          "breathWeight": 0.42,
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "dx": 5,
+                  "dy": -7,
+                  "rot": -11
+                },
+                "1": {
+                  "dy": -3,
+                  "dx": -11,
+                  "rot": 6.5
+                },
+                "0.5": {}
+              }
+            }
+          ],
+          "pivot": [
+            1158,
+            1011
+          ]
+        },
+        "cuff_feather_R": {
+          "pivot": [
+            1184,
+            1002
+          ],
+          "bendAmp": 18,
+          "bendFreq": 0.95,
+          "bendPhase": 0.5,
+          "parallax": 0.18,
+          "bodyWeight": 0.8,
+          "breathWeight": 0.42,
+          "frameManual": [
+            {
+              "param": "breath",
+              "frames": {
+                "0": {
+                  "dx": 12,
+                  "dy": -4,
+                  "rot": -4
+                },
+                "1": {
+                  "dy": 2,
+                  "dx": -22,
+                  "rot": 1.5
+                },
+                "0.5": {}
+              }
+            }
+          ],
+          "manual": {
+            "dx": 1,
+            "dy": 1,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "arm_R": {
+          "hidden": true
+        },
+        "arm_L": {
+          "hidden": true
+        },
+        "skirt_outer": {
+          "bendAmp": 32,
+          "bendFreq": 1.1
+        },
+        "skirt_bottom": {
+          "hidden": true
+        },
+        "skirt_inner": {
+          "bendAmp": 21,
+          "bendFreq": 1.05
+        },
+        "mouth_tongue": {
+          "manual": {
+            "dx": -3,
+            "dy": 0,
+            "rot": 1,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "mouth_closed": {
+          "manual": {
+            "dx": 1,
+            "dy": 2,
+            "rot": 0,
+            "sx": 1.37,
+            "sy": 1
+          },
+          "anim": [
+            {
+              "param": "mouthShape",
+              "from": 5.5,
+              "to": 6,
+              "alpha": [
+                0,
+                1
+              ]
+            },
+            {
+              "param": "mouthOpen",
+              "from": 0.25,
+              "to": 0.3,
+              "alpha": [
+                1,
+                0
+              ]
+            }
+          ],
+          "pivot": [
+            885,
+            327
+          ],
+          "hidden": true
+        },
+        "mouth_line": {
+          "manual": {
+            "dx": 0,
+            "dy": -44,
+            "rot": 0,
+            "sx": 0.47,
+            "sy": 0.58
+          },
+          "hidden": true
+        },
+        "mouth_lip_upper": {
+          "anim": [
+            {
+              "param": "mouthShape",
+              "from": 5.5,
+              "to": 6,
+              "alpha": [
+                0,
+                1
+              ]
+            },
+            {
+              "param": "mouthOpen",
+              "from": 0.3,
+              "to": 0.65
+            },
+            {
+              "param": "mouthOpen",
+              "from": 0,
+              "to": 1,
+              "dy": -3
+            },
+            {
+              "param": "mouthForm",
+              "from": -1,
+              "to": 1,
+              "rot": 6
+            },
+            {
+              "param": "mouthX",
+              "from": -1,
+              "to": 1,
+              "dx": 6
+            },
+            {
+              "param": "mouthPout",
+              "from": 0,
+              "to": 1,
+              "sx": 0.7,
+              "sy": 1.3
+            }
+          ],
+          "manual": {
+            "dx": 0,
+            "dy": -30,
+            "rot": 0,
+            "sx": 1,
+            "sy": 0.68
+          },
+          "hidden": true
+        },
+        "mouth_tongue_dyn": {
+          "hidden": true,
+          "manual": {
+            "dx": 1,
+            "dy": -6,
+            "rot": 0,
+            "sx": 1.1,
+            "sy": 0.91
+          }
+        },
+        "mouth_lip_lower": {
+          "anim": [
+            {
+              "param": "mouthShape",
+              "from": 5.5,
+              "to": 6,
+              "alpha": [
+                0,
+                1
+              ]
+            },
+            {
+              "param": "mouthOpen",
+              "from": 0.3,
+              "to": 0.65,
+              "alpha": [
+                0,
+                1
+              ]
+            },
+            {
+              "param": "mouthOpen",
+              "from": 0,
+              "to": 1,
+              "dy": 9,
+              "sy": 1.1
+            },
+            {
+              "param": "mouthForm",
+              "from": -1,
+              "to": 1,
+              "rot": 6
+            },
+            {
+              "param": "mouthX",
+              "from": -1,
+              "to": 1,
+              "dx": 6
+            },
+            {
+              "param": "mouthPout",
+              "from": 0,
+              "to": 1,
+              "sx": 0.7,
+              "sy": 1.3
+            }
+          ],
+          "manual": {
+            "dx": 0,
+            "dy": -35,
+            "rot": 0,
+            "sx": 0.69,
+            "sy": 0.58
+          },
+          "hidden": true
+        },
+        "mouth_inside": {
+          "manual": {
+            "dx": 1,
+            "dy": -6,
+            "rot": 0,
+            "sx": 1.1,
+            "sy": 0.91
+          },
+          "anim": [
+            {
+              "param": "mouthShape",
+              "from": 5.5,
+              "to": 6,
+              "alpha": [
+                0,
+                1
+              ]
+            },
+            {
+              "param": "mouthForm",
+              "from": -1,
+              "to": 1,
+              "rot": 6
+            },
+            {
+              "param": "mouthX",
+              "from": -1,
+              "to": 1,
+              "dx": 6
+            },
+            {
+              "param": "mouthPout",
+              "from": 0,
+              "to": 1,
+              "sx": 0.7,
+              "sy": 1.3
+            }
+          ],
+          "pivot": [
+            882,
+            322
+          ],
+          "frameManual": [
+            {
+              "param": "mouthOpen",
+              "frames": {
+                "0": {
+                  "sy": 0.34
+                },
+                "1": {
+                  "sy": 2
+                }
+              }
+            }
+          ]
+        },
+        "mouth_fang": {
+          "anim": [
+            {
+              "param": "mouthShape",
+              "from": 5.5,
+              "to": 6,
+              "alpha": [
+                0,
+                1
+              ]
+            },
+            {
+              "param": "mouthOpen",
+              "from": 0,
+              "to": 0.3,
+              "dy": 2,
+              "alpha": [
+                0,
+                1
+              ]
+            }
+          ],
+          "manual": {
+            "dx": 1,
+            "dy": -6,
+            "rot": 0,
+            "sx": 1.1,
+            "sy": 0.91
+          },
+          "pivot": [
+            884,
+            317
+          ],
+          "frameManual": [
+            {
+              "param": "mouthOpen",
+              "frames": {
+                "0": {},
+                "1": {
+                  "dy": -2
+                }
+              }
+            }
+          ]
+        },
+        "eye_R_highlight": {
+          "frameManual": [
+            {
+              "param": "gazeX",
+              "frames": {
+                "0": {},
+                "1": {
+                  "dy": 0,
+                  "dx": 10
+                },
+                "-1": {
+                  "dy": 3,
+                  "dx": -7
+                }
+              }
+            },
+            {
+              "param": "gazeY",
+              "frames": {
+                "0": {},
+                "1": {
+                  "dy": -10
+                },
+                "-1": {
+                  "dy": 6,
+                  "dx": 2
+                }
+              }
+            }
+          ],
+          "manual": {
+            "dx": -1,
+            "dy": -40,
+            "rot": 0,
+            "sx": 1,
+            "sy": 0.77
+          }
+        },
+        "eye_L_highlight": {
+          "frameManual": [
+            {
+              "param": "gazeX",
+              "frames": {
+                "0": {},
+                "1": {
+                  "dx": 3,
+                  "dy": 1
+                },
+                "-1": {
+                  "dy": 0,
+                  "dx": -14,
+                  "sx": 1
+                }
+              }
+            },
+            {
+              "param": "gazeY",
+              "frames": {
+                "0": {},
+                "1": {
+                  "dy": -11
+                },
+                "-1": {
+                  "dy": 7
+                }
+              }
+            }
+          ]
+        },
+        "expr_5": {
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "expr_4": {
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "expr_1": {
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "expr_0": {
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "nose": {
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "hair_top": {
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "hair_back": {
+          "manual": {
+            "dx": 0,
+            "dy": -4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "expr_3": {
+          "manual": {
+            "dx": 0,
+            "dy": 4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        },
+        "expr_2": {
+          "manual": {
+            "dx": 0,
+            "dy": 4,
+            "rot": 0,
+            "sx": 1,
+            "sy": 1
+          }
+        }
+      },
+      "gaze": {
+        "cx": 0.49491176041438684,
+        "cy": 0.10310366188704603,
+        "gain": 1,
+        "zoomComp": false
+      },
+      "savedAt": 1797493809209
+    }
+  ]
+}

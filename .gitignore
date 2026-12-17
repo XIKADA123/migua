@@ -1,0 +1,30 @@
+# 依赖
+node_modules/
+.venv/
+
+# 构建产物
+dist/
+dist-ssr/
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+
+# 运行期数据：快照、账本、日志、日报、知识库、Batch 队列
+runtime/
+logs/
+*.log
+
+# 凭据只留在本地
+.env
+.env.*
+
+# 编辑器和系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.local
+
+# 早期的人偶调试台，不属于这次上传
+archive/

@@ -1,0 +1,283 @@
+﻿from __future__ import annotations
+
+import logging
+import queue
+import re
+import threading
+
+import jieba
+
+from miluan.core import config
+from miluan.core import paths
+from miluan.core import progress_store
+from miluan.core import stats_rules
+from miluan.knowledge import chat_memory
+from miluan.knowledge import voice
+from miluan.llm import llm_pool
+from miluan.knowledge.wiki_page import read_frontmatter, strip_frontmatter
+
+WIKI_DIR = paths.WIKI_DIR
+
+TOP_K = 3
+QUEUE_MAXSIZE = 5
+QUEUE_PUT_SECONDS = 5
+ANSWER_WAIT_SECONDS = 90
+
+EMPTY_QUESTION = "你还没开口呢，想聊什么？"
+
+STOPWORDS = {"什么", "怎么", "为什么", "如何", "可以", "我们", "这个", "那个", "一下", "请问"}
+
+# 检索：jieba 拆词命中 search_keywords，按 hits×confidence 排序取前三条；怎么开口交给 voice
+_MARK_RE = re.compile(r"^\s*(?:[-*•]|\d+[.、)])\s*", re.M)
+_TAIL_PHRASES = (
+    "希望对你有帮助", "还有什么想聊", "还有什么吗", "还有别的吗",
+    "随时可以问我", "随时找我", "如果你愿意", "我可以帮你",
+)
+_LEAD_RE = re.compile(r"^(?:哦|嗯|啊|哎|唉|这个嘛|说起来)[，,、。：:\s]+")
+_LABEL_RE = re.compile(r"^(?:好|差|答|回答)[：:]\s*")
+_FILL_RE = re.compile(r"[，,]?\s*(?:嗯|哦|呃)[，,]\s*")
+_RETRIEVAL_LEAD_RE = re.compile(
+    r"^(?:我)?(?:(?:在)?(?:笔记|资料|知识库)(?:里|中)?)?"
+    r"(?:(?:没|没有|没能|未能)(?:翻到|查到|找到|检索到)(?:到)?|没有)"
+    r"(?:相关|对应|有关)?(?:的)?(?:笔记|资料|内容|信息|记录)?"
+)
+
+
+def tidy_reply(text: str, limit: int) -> str:
+    text = _MARK_RE.sub("", str(text or "")).replace("**", "").replace("`", "")
+    text = re.sub(r"[ \t]+", " ", text).strip()
+    # 检索是内部动作，不能把“没翻到/没查到”这种工作记录当话说出来
+    text = _RETRIEVAL_LEAD_RE.sub("没细看过", text).strip()
+    text = _LEAD_RE.sub("", text).strip()
+    text = _LABEL_RE.sub("", text).strip()
+    text = re.sub(_FILL_RE, "，", text).strip("，, ")
+    for tail in _TAIL_PHRASES:
+        index = text.find(tail)
+        if index > 0:
+            text = text[:index].rstrip("，,、。 ")
+    if len(text) <= limit:
+        return text
+    window = min(len(text), int(limit * 1.8))
+    cut = max(text.rfind(mark, 0, window) for mark in "。！？!?\n")
+    if cut >= int(limit * 0.5):
+        return text[: cut + 1].strip()
+    end = re.search(r"[。！？!?\n]", text)
+    if end:
+        return text[: end.end()].strip()
+    return text.rstrip("，,、；;：: ")
+
+log = logging.getLogger("qa")
+
+TASKS: queue.Queue = queue.Queue(maxsize=QUEUE_MAXSIZE)
+_worker_lock = threading.Lock()
+_worker_started = False
+
+
+def load_pages() -> list[dict]:
+    pages = []
+    if not WIKI_DIR.exists():
+        return pages
+    for path in sorted(WIKI_DIR.glob("*.md")):
+        meta = read_frontmatter(path)
+        raw_keywords = meta.get("search_keywords") or []
+        if isinstance(raw_keywords, str):
+            raw_keywords = [raw_keywords]
+        keywords = [str(item).strip() for item in raw_keywords if str(item).strip()]
+        try:
+            confidence = float(meta.get("confidence") or 0)
+        except (TypeError, ValueError):
+            confidence = 0.0
+        raw_links = meta.get("source_links") or []
+        if isinstance(raw_links, str):
+            raw_links = [raw_links]
+        pages.append(
+            {
+                "slug": path.stem,
+                "keywords": keywords,
+                "confidence": max(0.0, min(1.0, confidence)),
+                "body": strip_frontmatter(path.read_text(encoding="utf-8")).strip(),
+                "source_links": [str(link).strip() for link in raw_links if str(link).strip()][:3],
+            }
+        )
+    return pages
+
+
+def query_words(question: str) -> list[str]:
+    words = []
+    for word in jieba.cut(question):
+        word = word.strip().lower()
+        if len(word) >= 2 and word not in STOPWORDS and word not in words:
+            words.append(word)
+    return words
+
+
+def min_confidence() -> float:
+    try:
+        return float(config.load_diet()["compile"]["min_confidence"])
+    except (KeyError, TypeError, ValueError):
+        return 0.5
+
+
+def rank_pages(pages: list[dict], question: str, threshold: float) -> list[dict]:
+    word_set = set(query_words(question))
+    if not word_set:
+        return []
+
+    scored = []
+    for page in pages:
+        if page["confidence"] < threshold:
+            continue
+        hits = 0
+        for keyword in page["keywords"]:
+            key = keyword.lower()
+            tokens = {token for token in jieba.cut(key) if token.strip()}
+            if key in word_set or (tokens and tokens <= word_set):
+                hits += 1
+        if hits <= 0:
+            continue
+        scored.append({**page, "hits": hits, "weight": round(hits * page["confidence"], 3)})
+
+    scored.sort(key=lambda page: (-page["weight"], -page["hits"], page["slug"]))
+    return scored[:TOP_K]
+
+
+def _context_query(question: str, topic: str, reply_to: str = "") -> str:
+    rows = chat_memory.context()
+    return " ".join([question, reply_to, topic] + [str(row["content"])[-80:] for row in rows[-6:]])
+
+
+def pick_pages(question: str, topic: str = "", reply_to: str = "") -> list[dict]:
+    # 问“最近在干嘛”时该说自己的经历，硬塞笔记只会跑题；没实词再把上文拼进检索
+    kind = voice.question_kind(question)
+    if kind == "doing":
+        return []
+    # 他要换话题时，别拿被放下那件事的知识页和原话把话题捡回来
+    if kind == "pivot":
+        return []
+    words = [word for word in query_words(question) if word not in voice.VAGUE_WORDS]
+    if reply_to:
+        query = _context_query(question, topic, reply_to)
+    else:
+        query = question if words else _context_query(question, topic)
+    return rank_pages(load_pages(), query, min_confidence())
+
+
+def build_messages(
+    question: str,
+    pages: list[dict],
+    tone: str = "平常",
+    history: list[dict] | None = None,
+    topic: str = "",
+    doing: str = "",
+    loose: bool = False,
+    reply_to: str = "",
+) -> list[dict]:
+    # tone/loose 只为兼容旧调用，真正的语气和字数由 voice 按状态与问句类型定
+    return voice.build(question, pages, history, topic, reply_to)
+
+
+def _sources(pages: list[dict]) -> list[str]:
+    sources = []
+    for page in pages:
+        for link in page["source_links"]:
+            if link not in sources:
+                sources.append(link)
+    return sources
+
+
+def _answer(question: str, topic: str = "", reply_to: str = "", reply_ts: str = "") -> dict:
+    pages = pick_pages(question, topic, reply_to)
+    text = llm_pool.chat(
+        voice.build(question, pages, chat_memory.context(), topic, reply_to),
+        temperature=0.75,
+    )
+    if not text:
+        text = llm_pool.BUSY_REPLY
+    if text != llm_pool.BUSY_REPLY:
+        text = tidy_reply(text, voice.body_state()["limit"])
+        chat_memory.append("user", question, reply_to=reply_to, reply_ts=reply_ts)
+        chat_memory.append("assistant", text)
+    return {"answer": text, "sources": _sources(pages), "hits": sum(page["hits"] for page in pages)}
+
+
+def preview(question: str) -> dict:
+    pages = rank_pages(load_pages(), question, min_confidence())
+    return {
+        "answer": f"（dry-run）命中 {len(pages)} 个片段，未调用模型。",
+        "sources": _sources(pages),
+        "hits": sum(page["hits"] for page in pages),
+    }
+
+
+def _worker_loop() -> None:
+    while True:
+        task = TASKS.get()
+        try:
+            task["result"] = _answer(
+                task["question"],
+                task.get("topic", ""),
+                task.get("reply_to", ""),
+                task.get("reply_ts", ""),
+            )
+        except Exception:
+            log.exception("问答执行失败")
+            task["result"] = {"answer": llm_pool.BUSY_REPLY, "sources": [], "hits": 0}
+        finally:
+            task["done"].set()
+            TASKS.task_done()
+
+
+def _ensure_worker() -> None:
+    global _worker_started
+    with _worker_lock:
+        if _worker_started:
+            return
+        threading.Thread(target=_worker_loop, name="qa-worker", daemon=True).start()
+        _worker_started = True
+
+
+def _round_no() -> int:
+    snapshot = progress_store.peek_progress() or {}
+    try:
+        return max(0, int(snapshot.get("round") or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def ask(
+    question: str,
+    dry_run: bool = False,
+    wait_seconds: float = ANSWER_WAIT_SECONDS,
+    topic: str = "",
+    reply_to: str = "",
+    reply_ts: str = "",
+) -> dict:
+    question = str(question or "").strip()
+    topic = str(topic or "").strip()
+    reply_to = str(reply_to or "").strip()
+    if not question:
+        return {"answer": EMPTY_QUESTION, "sources": [], "hits": 0}
+    if dry_run:
+        return preview(question)
+
+    _ensure_worker()
+    task = {
+        "question": question,
+        "topic": topic,
+        "reply_to": reply_to,
+        "reply_ts": str(reply_ts or "").strip(),
+        "done": threading.Event(),
+        "result": None,
+    }
+    try:
+        TASKS.put(task, timeout=QUEUE_PUT_SECONDS)
+    except queue.Full:
+        return {"answer": "问题有点多，先等我喘口气。", "sources": [], "hits": 0}
+    if not task["done"].wait(wait_seconds):
+        return {"answer": llm_pool.BUSY_REPLY, "sources": [], "hits": 0}
+    result = task["result"]
+    # 只有真答上话才记 answer 事件，忙线/超时不算一次交流
+    answer = str((result or {}).get("answer") or "")
+    if answer and answer != llm_pool.BUSY_REPLY:
+        stats_rules.record("answer", "回答提问", _round_no(), note=question[:200])
+    return result

@@ -1,0 +1,52 @@
+# 麋鸹的食谱。养育人改这里等于换菜单，改之前会被快照到 diet_history/
+character:
+  name: 麋鸹
+  tone_default: 平常
+
+wake:
+  # 不设唤醒间隔，也不设每日轮次上限：有没有活、干不干，都由三围和可行集说了算。
+  # 这个数只在她上一轮空转（只想歇着）时用来回访；还有力气就直接连着下一轮。
+  idle_retry_minutes: 15
+  # 守夜：接口进程起来后自己看着办；false 就只手动推进
+  auto: true
+
+forage:
+  # 浅层只翻最近的条目，深层才往历史里挖
+  shallow_max_items: 10
+  medium_max_items: 20
+  deep_max_items: 40
+  request_timeout_seconds: 20
+  # 只放 http/https；抓不到的源会在日志里留一条 warning，不影响其他源
+  sources:
+    - name: 少数派
+      url: https://sspai.com/feed
+    - name: 阮一峰的网络日志
+      url: https://www.ruanyifeng.com/blog/atom.xml
+    - name: Hacker News
+      url: https://hnrss.org/frontpage
+
+# 主动探索：先自己提问题，再用免费检索源补料
+curiosity:
+  enabled: true
+  max_queries: 3
+  results_per_query: 4
+
+filter:
+  score_threshold: 6
+  max_llm_calls_per_run: 20
+  skip_keywords:
+    - 广告
+    - 招聘
+
+# 一轮醒来能读多少：这里只是安全上限；
+# 真正读几块由 capacity（三围×人格）算出可行集，再由她自己在里面选
+work:
+  read_chunks_per_wake: 3
+  chunk_chars: 1500
+
+compile:
+  min_confidence: 0.5
+  # 一轮最多把几篇读完的任务整理成页，避免一次醒来爆肝
+  max_tasks_per_run: 3
+  # 编译并发数：走凭据池的多条车道，别超过可用 key 数太多
+  max_workers: 3

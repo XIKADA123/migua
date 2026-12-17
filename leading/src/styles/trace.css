@@ -1,0 +1,1080 @@
+/* 对话页 · TRACE / 留痕：一页只有一个装置，那条曲线 */
+
+:root {
+  --you: rgba(240, 229, 211, 0.42);
+}
+
+/* 这一页不滚动、不带浮层内边距，曲线要能出血到 100% */
+.sheet-body:has(.trace-page) {
+  padding: 0;
+  overflow: hidden;
+}
+
+.trace-page {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: 96px;
+  overflow: hidden;
+}
+
+.trace-head {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 0 42px;
+}
+
+.trace-kicker {
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.6;
+  letter-spacing: 0.12em;
+  color: var(--gold-dim);
+}
+
+.trace-count {
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--faint);
+}
+
+.trace-count b {
+  font-weight: 400;
+  color: var(--gold);
+}
+
+.trace-count .sep {
+  color: rgba(240, 219, 187, 0.3);
+}
+
+.trace-criteria {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 24px;
+  margin-top: 4px;
+  padding: 0 42px;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--dim);
+  opacity: 0.6;
+}
+
+.trace-criteria .label {
+  color: rgba(171, 148, 122, 0.32);
+}
+
+.trace-criteria .is-dot { color: rgba(171, 148, 122, 0.55); }
+.trace-criteria .is-d1 { color: rgba(216, 176, 106, 0.72); }
+.trace-criteria .is-d2 { color: rgba(240, 219, 187, 0.82); }
+.trace-criteria .is-d3 { color: var(--gold-bright); }
+
+.trace-stage {
+  position: relative;
+  flex: none;
+  width: 100%;
+  height: 270px;
+  margin-top: 24px;
+}
+
+.trace-line {
+  position: relative;
+  width: 100%;
+  height: 270px;
+  cursor: grab;
+}
+
+.trace-line.is-dragging {
+  cursor: grabbing;
+}
+
+/* 扫头：不是加载层，是写命线的那支笔；落点就是「现在」红点 */
+.trace-sweep-head {
+  position: absolute;
+  top: 194px;
+  left: 42px;
+  height: 32px;
+  width: 1px;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(216, 176, 106, 0.7) 50%,
+    transparent
+  );
+  box-shadow: 0 0 7px rgba(216, 176, 106, 0.45);
+  pointer-events: none;
+  will-change: transform;
+  z-index: 3;
+}
+
+.trace-line.is-inking .trace-peak-group {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: trace-peak-rise 0.52s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes trace-peak-rise {
+  from {
+    opacity: 0;
+    transform: scaleY(0.12);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+/* 加载中先藏住「现在」，等扫头落定再亮起来。 */
+.trace-now-core,
+.trace-now-ring,
+.trace-now {
+  transition: opacity 0.45s ease;
+}
+
+.trace-line.is-forming .trace-now-core,
+.trace-line.is-forming .trace-now-ring,
+.trace-line.is-forming .trace-now {
+  opacity: 0;
+}
+
+.tl-skel-text {
+  display: block;
+  height: 1px;
+  background: var(--hair);
+  margin: 9px 0;
+}
+
+.trace-svg {
+  display: block;
+  width: 100%;
+  height: 270px;
+}
+
+.trace-base {
+  stroke: var(--hair);
+  stroke-width: 1;
+}
+
+.trace-tick {
+  stroke: rgba(240, 219, 187, 0.13);
+  stroke-width: 1;
+}
+
+.trace-clear {
+  fill: transparent;
+  pointer-events: all;
+}
+
+.trace-drop {
+  stroke: rgba(240, 219, 187, 0.06);
+  stroke-width: 1;
+}
+
+.trace-peak-path {
+  fill: none;
+  stroke: var(--hair);
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+
+.trace-peak-path.is-bright {
+  stroke: rgba(240, 219, 187, 0.62);
+}
+
+.trace-peak-path.is-dim {
+  stroke: var(--hair);
+}
+
+.trace-drop.is-bright {
+  stroke: rgba(240, 219, 187, 0.18);
+}
+
+.trace-dot {
+  fill: rgba(240, 219, 187, 0.24);
+}
+
+.trace-dot.active {
+  fill: var(--gold-bright);
+}
+
+.trace-crown {
+  fill: none;
+  stroke: rgba(244, 217, 168, 0.85);
+  stroke-width: 1;
+}
+
+.trace-apex {
+  fill: rgba(240, 219, 187, 0.22);
+}
+
+.trace-apex.is-bright {
+  fill: rgba(244, 217, 168, 0.9);
+}
+
+.trace-apex.is-dim {
+  fill: rgba(240, 219, 187, 0.26);
+}
+
+.trace-apex.active {
+  fill: var(--gold-bright);
+}
+
+.trace-apex-ring {
+  fill: none;
+  stroke: rgba(244, 217, 168, 0.8);
+  stroke-width: 1;
+}
+
+.trace-now-core {
+  fill: var(--red);
+}
+
+.trace-now-ring {
+  fill: none;
+  stroke: rgba(224, 73, 47, 0.35);
+  stroke-width: 1;
+}
+
+.trace-now-ring.breathe {
+  animation: trace-breathe 2.4s ease-in-out infinite;
+}
+
+.trace-peak {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.trace-peak:focus {
+  outline: none;
+}
+
+.trace-when,
+.trace-now {
+  position: absolute;
+  pointer-events: none;
+}
+
+.trace-when {
+  top: 218px;
+  transform: translateX(-50%);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.6;
+  color: rgba(171, 148, 122, 0.55);
+  white-space: nowrap;
+}
+
+.trace-when.is-dot {
+  color: rgba(171, 148, 122, 0.4);
+}
+
+.trace-now {
+  right: 42px;
+  top: 218px;
+  display: grid;
+  justify-items: end;
+  gap: 0;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.6;
+  color: #c07a63;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.trace-now b {
+  font-weight: 400;
+}
+
+.trace-now em {
+  font-style: normal;
+  color: rgba(192, 122, 99, 0.72);
+}
+
+.trace-read-wrap {
+  flex: 1;
+  min-height: 0;
+  margin-top: 56px;
+  padding: 0 42px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(216, 176, 106, 0.18) transparent;
+}
+
+.trace-read-wrap::-webkit-scrollbar {
+  width: 6px;
+}
+
+.trace-read-wrap::-webkit-scrollbar-thumb {
+  background: rgba(216, 176, 106, 0.18);
+}
+
+/* 只有左边对话会滚；右边双方记录固定在原地。 */
+.trace-read {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(240px, 0.8fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0 72px;
+  align-items: stretch;
+  height: 100%;
+}
+
+.trace-convo {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: start;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(216, 176, 106, 0.18) transparent;
+}
+
+.trace-convo::-webkit-scrollbar {
+  width: 6px;
+}
+
+.trace-convo::-webkit-scrollbar-thumb {
+  background: rgba(216, 176, 106, 0.18);
+}
+
+.trace-sides {
+  align-self: start;
+}
+
+.trace-ticks {
+  display: grid;
+  gap: 6px;
+  padding-top: 6px;
+  justify-items: start;
+}
+
+.trace-ticks i {
+  display: block;
+  height: 1px;
+  background: var(--gold);
+}
+
+.trace-ticks i:nth-child(1) { width: 13px; }
+.trace-ticks i:nth-child(2) { width: 10px; opacity: 0.75; }
+.trace-ticks i:nth-child(3) { width: 7px; opacity: 0.45; }
+
+.trace-copy {
+  min-width: 0;
+}
+
+.trace-title {
+  margin: 0 0 6px;
+  font-family: var(--serif);
+  font-size: 20px;
+  line-height: 1.7;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.trace-time {
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.6;
+  color: rgba(171, 148, 122, 0.7);
+}
+
+.trace-time .d {
+  color: var(--gold-dim);
+  margin-right: 8px;
+}
+
+.trace-time .sep {
+  margin: 0 8px;
+  color: rgba(171, 148, 122, 0.4);
+}
+
+.trace-ask {
+  margin-top: 8px;
+  font-family: var(--sans);
+  font-size: 17px;
+  line-height: 1.85;
+  color: rgba(240, 229, 211, 0.72);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.trace-say {
+  margin-top: 8px;
+  font-family: var(--serif);
+  font-size: 22px;
+  line-height: 1.9;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.trace-turn + .trace-turn {
+  margin-top: 12px;
+}
+
+.trace-turn .trace-ask {
+  margin-top: 0;
+}
+
+.trace-turn .trace-say {
+  margin-top: 6px;
+}
+
+.trace-sides {
+  display: grid;
+  gap: 24px;
+  padding-top: 6px;
+  max-width: 360px;
+}
+
+.trace-side {
+  display: grid;
+  gap: 8px;
+  padding-left: 13px;
+  border-left: 1px solid rgba(216, 176, 106, 0.32);
+}
+
+.trace-side-k {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.6;
+  letter-spacing: 0.08em;
+  color: rgba(171, 148, 122, 0.55);
+}
+
+.trace-side-v {
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--dim);
+}
+
+.trace-look-rule {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.6;
+  color: rgba(171, 148, 122, 0.4);
+}
+
+.trace-life {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.trace-level {
+  letter-spacing: 0.08em;
+  color: rgba(171, 148, 122, 0.66);
+}
+
+.trace-level.is-level-2 {
+  color: rgba(240, 219, 187, 0.82);
+}
+
+.trace-level.is-level-3 {
+  color: var(--gold-bright);
+}
+
+.trace-life-state {
+  color: rgba(171, 148, 122, 0.62);
+}
+
+.trace-life-count {
+  color: rgba(171, 148, 122, 0.44);
+}
+
+.trace-forever {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.6;
+  letter-spacing: 0.1em;
+  color: var(--gold-bright);
+}
+
+.trace-forgot {
+  margin-top: 12px;
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.9;
+  color: rgba(171, 148, 122, 0.62);
+}
+
+.trace-forgot b {
+  font-weight: 400;
+  color: var(--dim);
+}
+
+.trace-degrade-note {
+  margin-top: 10px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.6;
+  color: rgba(171, 148, 122, 0.48);
+}
+
+.trace-invite {
+  justify-self: start;
+  margin-top: 2px;
+  padding: 0 0 2px;
+  border: 0;
+  border-bottom: 1px solid rgba(244, 217, 168, 0.34);
+  background: none;
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.8;
+  color: rgba(216, 176, 106, 0.78);
+  cursor: pointer;
+}
+
+.trace-invite:hover {
+  color: var(--gold-bright);
+}
+
+.trace-invite:disabled {
+  color: rgba(171, 148, 122, 0.5);
+  cursor: default;
+}
+
+.trace-invite-tip {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.6;
+  color: rgba(171, 148, 122, 0.4);
+}
+
+.trace-note-save.is-plain {
+  color: rgba(171, 148, 122, 0.4);
+}
+
+.trace-note-save.is-plain:hover {
+  color: var(--red);
+}
+
+.trace-ticks.is-dim i {
+  background: rgba(171, 148, 122, 0.4);
+}
+
+.trace-empty {
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--faint);
+}
+
+.trace-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(240px, 0.8fr);
+  gap: 0 72px;
+  align-items: start;
+}
+
+.trace-recent {
+  display: grid;
+  gap: 8px;
+}
+
+.trace-recent-when {
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.6;
+  color: rgba(171, 148, 122, 0.7);
+}
+
+.trace-recent-said {
+  margin-top: 10px;
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.8;
+  color: rgba(240, 229, 211, 0.55);
+  word-break: break-word;
+}
+
+.trace-recent-reply {
+  margin-top: 6px;
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.85;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.trace-recent-wait {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--gold-dim);
+}
+
+.trace-stats {
+  display: grid;
+  gap: 10px;
+  max-width: 360px;
+  padding-top: 6px;
+}
+
+.trace-stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  padding-left: 13px;
+  border-left: 1px solid rgba(216, 176, 106, 0.32);
+}
+
+.trace-stat span {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.6;
+  letter-spacing: 0.08em;
+  color: rgba(171, 148, 122, 0.55);
+}
+
+.trace-stat b {
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.8;
+  color: var(--dim);
+}
+
+/* 你没看的期间她回看了几次：这次进页一直挂着，淡金色，不闪不弹 */
+.trace-stat-delta {
+  margin-left: 7px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-style: normal;
+  letter-spacing: 0.04em;
+  color: var(--gold-1);
+}
+
+.trace-head-aside {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+}
+
+.trace-back-head {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.6;
+  letter-spacing: 0.08em;
+  color: rgba(171, 148, 122, 0.6);
+  cursor: pointer;
+}
+
+.trace-back-head:hover {
+  color: var(--gold);
+}
+
+.trace-note-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.trace-note-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 0 3px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid rgba(216, 176, 106, 0.24);
+  outline: none;
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.trace-note-input::placeholder {
+  color: rgba(240, 229, 211, 0.24);
+}
+
+.trace-note-save {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.6;
+  letter-spacing: 0.08em;
+  color: rgba(171, 148, 122, 0.55);
+  cursor: pointer;
+}
+
+.trace-note-save:hover {
+  color: var(--gold);
+}
+
+.trace-side-quote {
+  margin-top: 4px;
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--dim);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.trace-side-quote.is-her {
+  color: rgba(240, 229, 211, 0.78);
+}
+
+.trace-fade-enter-active,
+.trace-fade-leave-active {
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.trace-fade-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.trace-fade-leave-to {
+  opacity: 0;
+}
+
+.trace-summary.is-revealed {
+  animation: trace-soft-in 0.55s ease 0.12s both;
+}
+
+@keyframes trace-soft-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 往来区是页面的一部分：它长高，上面的阅读区就变矮，不再互相盖住；不加横线、不铺底色，避免多一块 */
+.trace-composer {
+  flex: none;
+  position: relative;
+  padding: 10px 42px 0;
+}
+
+/* 往来区：话题 / 她接着说 / 她的问题 摞在输入框上方，正常流，互不覆盖 */
+.trace-exchange {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 10px;
+  max-height: min(34vh, 260px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(216, 176, 106, 0.18) transparent;
+}
+
+.trace-exchange::-webkit-scrollbar {
+  width: 6px;
+}
+
+.trace-exchange::-webkit-scrollbar-thumb {
+  background: rgba(216, 176, 106, 0.18);
+}
+
+.trace-rule {
+  flex: none;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(240, 219, 187, 0.26), rgba(240, 219, 187, 0.1) 72%, transparent);
+}
+
+.trace-form {
+  flex: none;
+  height: 62px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.trace-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  outline: none;
+  color: var(--text);
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.8;
+}
+
+.trace-input::placeholder {
+  color: rgba(240, 229, 211, 0.26);
+}
+
+.trace-input:disabled {
+  color: rgba(240, 229, 211, 0.42);
+}
+
+.trace-input:disabled::placeholder {
+  color: rgba(240, 229, 211, 0.16);
+}
+
+.trace-enter {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.6;
+  letter-spacing: 0.12em;
+  color: rgba(240, 229, 211, 0.22);
+  white-space: nowrap;
+}
+
+.trace-enter.over {
+  color: var(--red);
+}
+
+.trace-enter.busy {
+  color: var(--gold-dim);
+}
+
+.trace-feed-open {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.6;
+  letter-spacing: 0.12em;
+  color: rgba(171, 148, 122, 0.5);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.trace-feed-open:hover,
+.trace-feed-open.on {
+  color: var(--gold);
+}
+
+.trace-feed {
+  flex: none;
+  padding: 0 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.trace-feed-input,
+.trace-feed-note {
+  min-width: 0;
+  padding: 0 0 3px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid rgba(216, 176, 106, 0.24);
+  outline: none;
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.trace-feed-input {
+  flex: 0 1 46%;
+}
+
+.trace-feed-note {
+  flex: 0 1 30%;
+}
+
+.trace-feed-input::placeholder,
+.trace-feed-note::placeholder {
+  color: rgba(240, 229, 211, 0.24);
+}
+
+.trace-feed-save,
+.trace-feed-cancel {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.6;
+  letter-spacing: 0.08em;
+  color: rgba(171, 148, 122, 0.55);
+  cursor: pointer;
+}
+
+.trace-feed-save:hover,
+.trace-feed-cancel:hover {
+  color: var(--gold);
+}
+
+.trace-feed-save:disabled {
+  color: rgba(171, 148, 122, 0.3);
+  cursor: default;
+}
+
+.trace-note {
+  margin: 0;
+  max-width: 72ch;
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.8;
+  color: rgba(171, 148, 122, 0.72);
+}
+
+.trace-note.is-bad {
+  color: rgba(224, 73, 47, 0.82);
+}
+
+/* 篮子抽屉：列她还没动的几份，撤回来的链接立刻从抽屉里消失 */
+.trace-basket {
+  flex: none;
+  max-height: 148px;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 8px 0 0;
+  border-top: 1px solid rgba(216, 176, 106, 0.14);
+  display: grid;
+  gap: 4px;
+}
+
+.trace-basket li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-family: var(--sans);
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: rgba(171, 148, 122, 0.82);
+}
+
+.trace-basket-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trace-basket-x {
+  flex: none;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: rgba(171, 148, 122, 0.55);
+  cursor: pointer;
+}
+
+.trace-basket-x:hover { color: var(--gold); }
+.trace-basket-x:disabled { opacity: 0.35; cursor: default; }
+
+.trace-her-wait {
+  margin: 0;
+  max-width: 100%;
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.8;
+  color: rgba(171, 148, 122, 0.82);
+}
+
+.trace-her-wait-k {
+  margin-right: 10px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.6;
+  letter-spacing: 0.08em;
+  color: rgba(171, 148, 122, 0.55);
+}
+
+.trace-her-topic {
+  margin-right: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.8;
+  color: rgba(216, 176, 106, 0.75);
+  cursor: pointer;
+}
+
+.trace-her-topic:hover,
+.trace-her-topic.is-on {
+  color: var(--gold-bright);
+}
+
+.trace-her-topic.is-plain {
+  color: rgba(171, 148, 122, 0.55);
+}
+
+.trace-her-topic.is-plain:hover {
+  color: var(--gold);
+}
+
+.trace-her-topic.is-on {
+  border-bottom: 1px solid rgba(244, 217, 168, 0.5);
+}
+
+.trace-her-topic:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.trace-her-tip {
+  margin-right: 8px;
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.8;
+  color: rgba(171, 148, 122, 0.6);
+}
+
+@keyframes trace-breathe {
+  50% { r: 11; }
+}
+
+@media (max-height: 840px) {
+  .trace-stage { margin-top: 12px; }
+  .trace-read-wrap { margin-top: 24px; }
+}
+
+/* 矮屏：先压页头和留白，把高度让给「最近在聊」和往来区，别让它们只露一条边 */
+@media (max-height: 760px) {
+  .trace-page { padding-top: 76px; }
+  .trace-stage { margin-top: 4px; }
+  .trace-read-wrap { margin-top: 10px; }
+  .trace-composer { padding-top: 6px; }
+  .trace-exchange { padding: 2px 0 6px; }
+  .trace-form { height: 54px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trace-line.is-inking .trace-peak-group,
+  .trace-summary.is-revealed {
+    animation: none;
+  }
+}

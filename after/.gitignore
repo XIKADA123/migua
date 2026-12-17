@@ -1,0 +1,17 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# 凭据只留在本地
+.env
+
+# 运行期数据（快照、日志、日报、知识库、中间件）
+runtime/
+

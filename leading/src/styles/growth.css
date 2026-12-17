@@ -1,0 +1,589 @@
+/* 养成页 · 判读 READING：四句话、四角、一枚刻环、一条里程碑横线 */
+
+.sheet-body:has(.grow) {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+
+.grow {
+  position: absolute;
+  left: 50%;
+  top: 96px;
+  bottom: 0;
+  width: 1190px;
+  transform: translateX(-50%);
+  transform-origin: 50% 50%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.grow-head {
+  flex: none;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.6;
+  letter-spacing: 0.2em;
+}
+.grow-head span {
+  color: var(--gold);
+}
+.grow-head .gh-ticks {
+  color: var(--faint);
+}
+.grow-head b {
+  font-weight: 400;
+  color: var(--gold);
+}
+.grow-head i {
+  font-style: normal;
+  color: var(--hair-2);
+  margin: 0 12px;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.grow-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.say-skel-line {
+  display: flex;
+  align-items: center;
+  height: 42px;
+  margin: 0 0 40px;
+}
+.say-skel-line:last-of-type {
+  margin-bottom: 0;
+}
+.say-skel-line i {
+  display: block;
+  height: 1px;
+  width: var(--w);
+  background: var(--hair);
+}
+
+/* 刻线由 useInkSweep 驱动从上往下滑，数据到达后补完最后一趟停在里程碑横线上 */
+.grow-scan-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 76px;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(216, 176, 106, 0.55) 12%,
+    rgba(216, 176, 106, 0.55) 88%,
+    transparent
+  );
+  box-shadow: 0 0 8px rgba(216, 176, 106, 0.3);
+  pointer-events: none;
+  will-change: transform;
+  z-index: 3;
+}
+
+.c {
+  transition: opacity 0.55s cubic-bezier(0.22, 0.61, 0.36, 1), transform 0.55s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.grow.is-writing .c {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.c .v {
+  transition: color 0.4s ease;
+}
+.c.writing .v {
+  color: var(--faint);
+}
+.grow:not(.is-writing) .c .v {
+  animation: c-fill 0.5s ease both;
+}
+@keyframes c-fill {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+
+.axis line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.grow:not(.is-writing) .axis line {
+  animation: axis-draw 0.55s ease both;
+}
+.grow:not(.is-writing) .axis line:nth-child(1) { animation-delay: var(--axis-delay, 0ms); }
+.grow:not(.is-writing) .axis line:nth-child(2) { animation-delay: calc(var(--axis-delay, 0ms) + 100ms); }
+.grow:not(.is-writing) .axis line:nth-child(3) { animation-delay: calc(var(--axis-delay, 0ms) + 200ms); }
+.grow:not(.is-writing) .axis line:nth-child(4) { animation-delay: calc(var(--axis-delay, 0ms) + 300ms); }
+@keyframes axis-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+.mile-skel {
+  display: grid;
+  grid-template-columns: 1px auto 1fr;
+  column-gap: 20px;
+  align-items: center;
+}
+.mile-skel + .mile-skel {
+  margin-top: 24px;
+}
+.mile-skel-ln {
+  width: 1px;
+  height: 34px;
+  background: rgba(224, 73, 47, 0.16);
+}
+.mile-skel-nm {
+  display: block;
+  height: 1px;
+  width: 220px;
+  background: var(--hair);
+}
+
+.say {
+  width: 640px;
+  flex: none;
+}
+.say-line {
+  font-family: var(--serif);
+  font-size: 25px;
+  line-height: 1.7;
+  color: var(--text);
+  max-width: 640px;
+  white-space: nowrap;
+  margin: 0 0 40px;
+  animation: say-write 0.58s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+.say-line:last-child {
+  margin-bottom: 0;
+}
+.say-line em {
+  font-style: normal;
+  color: var(--gold);
+}
+@keyframes say-write {
+  from {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.25;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+.mark {
+  display: inline-block;
+  width: 17px;
+  height: 1px;
+  margin-right: 18px;
+  vertical-align: 0.42em;
+  background: rgba(216, 176, 106, 0.55);
+  text-decoration: none;
+}
+.say-ph {
+  margin: 0 0 40px;
+  font-size: 25px;
+  line-height: 1.7;
+}
+.say-ph:last-child {
+  margin-bottom: 0;
+}
+.ph {
+  display: inline-block;
+  width: 17px;
+  height: 1px;
+  background: var(--hair);
+  vertical-align: 0.42em;
+}
+
+.side {
+  position: relative;
+  width: 430px;
+  height: 400px;
+  flex: none;
+  transition: opacity 0.65s ease 180ms, transform 0.75s cubic-bezier(0.22, 0.61, 0.36, 1) 180ms;
+}
+.grow.is-writing .side {
+  opacity: 0;
+  transform: translateY(10px) scale(0.96);
+  pointer-events: none;
+}
+.axis {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 430px;
+  height: 400px;
+}
+.axis line {
+  stroke: rgba(240, 219, 187, 0.07);
+  stroke-width: 1;
+}
+
+.c {
+  position: absolute;
+  width: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.c-t {
+  left: 155px;
+  top: 44px;
+  align-items: center;
+}
+.c-r {
+  left: 302px;
+  top: 173px;
+  align-items: center;
+}
+.c-b {
+  left: 155px;
+  top: 309px;
+  align-items: center;
+}
+.c-l {
+  left: 8px;
+  top: 173px;
+  align-items: center;
+}
+.c .n {
+  display: block;
+  font-family: var(--sans);
+  font-size: 10.5px;
+  line-height: 1.4;
+  letter-spacing: 2.5px;
+  color: rgba(200, 178, 150, 0.55);
+}
+.c .row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.c .v {
+  font-family: var(--mono);
+  font-size: 20px;
+  line-height: 1.1;
+  letter-spacing: 0.5px;
+  color: var(--gold);
+}
+.c .d {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.6;
+}
+.c .d.up {
+  color: rgba(216, 176, 106, 0.6);
+}
+.c .d.down {
+  color: rgba(224, 73, 47, 0.6);
+}
+.c .tr {
+  position: relative;
+  display: block;
+  width: 80px;
+  height: 1px;
+  margin-top: 9px;
+  background: rgba(240, 219, 187, 0.16);
+  transform: scaleX(0);
+  transform-origin: center;
+  opacity: 0;
+  transition: transform 820ms cubic-bezier(0.22, 0.61, 0.36, 1),
+              opacity 320ms ease;
+}
+.grow:not(.is-writing) .c .tr {
+  transform: scaleX(1);
+  opacity: 1;
+}
+.grow:not(.is-writing) .c:nth-child(1) .tr { transition-delay: calc(var(--axis-delay, 0ms) + 200ms); }
+.grow:not(.is-writing) .c:nth-child(2) .tr { transition-delay: calc(var(--axis-delay, 0ms) + 320ms); }
+.grow:not(.is-writing) .c:nth-child(3) .tr { transition-delay: calc(var(--axis-delay, 0ms) + 440ms); }
+.grow:not(.is-writing) .c:nth-child(4) .tr { transition-delay: calc(var(--axis-delay, 0ms) + 560ms); }
+
+.c .tr b {
+  position: absolute;
+  top: -3px;
+  width: 1px;
+  height: 7px;
+  background: rgba(240, 219, 187, 0.45);
+}
+.c .tr u {
+  position: absolute;
+  top: 0;
+  height: 1px;
+  background: rgba(216, 176, 106, 0.6);
+  text-decoration: none;
+}
+.c .tr i {
+  position: absolute;
+  top: -2px;
+  width: 4.5px;
+  height: 4.5px;
+  margin-left: -2.25px;
+  background: var(--gold);
+  clip-path: circle(50%);
+  transform: scale(0);
+  transition: transform 560ms cubic-bezier(0.22, 0.61, 0.36, 1),
+              background 240ms ease;
+}
+.grow:not(.is-writing) .c .tr i {
+  transform: scale(1);
+}
+.grow:not(.is-writing) .c:nth-child(1) .tr i { transition-delay: calc(var(--axis-delay, 0ms) + 320ms); }
+.grow:not(.is-writing) .c:nth-child(2) .tr i { transition-delay: calc(var(--axis-delay, 0ms) + 440ms); }
+.grow:not(.is-writing) .c:nth-child(3) .tr i { transition-delay: calc(var(--axis-delay, 0ms) + 560ms); }
+.grow:not(.is-writing) .c:nth-child(4) .tr i { transition-delay: calc(var(--axis-delay, 0ms) + 680ms); }
+
+.dial {
+  position: absolute;
+  left: 156px;
+  top: 141px;
+  width: 118px;
+  height: 118px;
+}
+
+/* 外圈圆：基础类只留非动画属性，opacity/dashoffset 全交给 animation，否则会被静态值盖住 */
+.dial-base {
+  fill: none;
+  stroke: rgba(216, 176, 106, 0.16);
+  stroke-width: 0.8;
+  stroke-linecap: round;
+  stroke-dasharray: 208;
+  transform-origin: center;
+  animation: dial-circle 620ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  animation-delay: var(--dial-delay, 0ms);
+}
+
+.dial-tick {
+  stroke: rgba(216, 176, 106, 0.24);
+  stroke-width: 0.8;
+  stroke-dasharray: var(--len);
+  animation: dial-stroke 220ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  animation-delay: calc(var(--dial-delay, 0ms) + 140ms + var(--tick-delay, 0ms));
+}
+.dial-tick.big {
+  stroke: rgba(216, 176, 106, 0.5);
+  stroke-width: 1;
+}
+
+.dial-mark {
+  stroke: rgba(216, 176, 106, 0.9);
+  stroke-width: 1.4;
+  stroke-dasharray: 16;
+  animation: dial-stroke 220ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  animation-delay: calc(var(--dial-delay, 0ms) + 140ms + var(--tick-delay, 0ms));
+}
+
+.dial-center {
+  font-family: var(--mono);
+  font-size: 16px;
+  fill: rgba(200, 178, 150, 0.85);
+  transform-origin: center;
+  animation: dial-center-pop 420ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  animation-delay: calc(var(--dial-delay, 0ms) + 480ms);
+}
+
+.dial.writing .dial-base,
+.dial.writing .dial-tick,
+.dial.writing .dial-mark,
+.dial.writing .dial-center {
+  animation-play-state: paused;
+  opacity: 0;
+}
+.dial.writing .dial-base { stroke-dashoffset: 208; }
+.dial.writing .dial-tick,
+.dial.writing .dial-mark { stroke-dashoffset: 100; }
+
+@keyframes dial-circle {
+  from { opacity: 0; stroke-dashoffset: 208; transform: rotate(-90deg); }
+  12%  { opacity: 1; }
+  to   { opacity: 1; stroke-dashoffset: 0; transform: rotate(-90deg); }
+}
+@keyframes dial-stroke {
+  from { opacity: 0; stroke-dashoffset: 100; }
+  18%  { opacity: 1; }
+  to   { opacity: 1; stroke-dashoffset: 0; }
+}
+@keyframes dial-center-pop {
+  from { opacity: 0; transform: scale(0.85); }
+  to   { opacity: 1; transform: none; }
+}
+
+.dial-note {
+  position: absolute;
+  left: 156px;
+  top: 264px;
+  width: 118px;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.6;
+  letter-spacing: 0.1em;
+  color: var(--faint);
+}
+
+.mile {
+  flex: none;
+  width: 1190px;
+  margin: 0 0 96px;
+}
+.mile .hd {
+  display: flex;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.6;
+  letter-spacing: 0.14em;
+  color: rgba(171, 148, 122, 0.4);
+  margin-bottom: 18px;
+}
+.mile .hd i {
+  flex: 1;
+  height: 1px;
+  background: var(--hair);
+  margin: 0 12px;
+}
+.mile .it {
+  display: grid;
+  grid-template-columns: 1px auto 1fr;
+  column-gap: 20px;
+  align-items: start;
+  cursor: pointer;
+  animation: mile-rise 0.5s ease both;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes mile-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.mile .it + .it {
+  margin-top: 24px;
+}
+.mile .ln {
+  width: 1px;
+  align-self: stretch;
+  background: rgba(224, 73, 47, 0.45);
+}
+.mile .nm {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mile .nm b {
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.8;
+  letter-spacing: 0.06em;
+  color: rgba(240, 229, 211, 0.92);
+}
+.mile .nm span {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.6;
+  letter-spacing: 0.12em;
+  color: var(--gold-dim);
+}
+.mile .src {
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.75;
+  color: var(--faint);
+  max-width: 760px;
+  margin-top: 7px;
+}
+.mile .src em {
+  font-style: normal;
+  color: var(--gold);
+}
+.mile-rest {
+  margin-top: 12px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.6;
+  letter-spacing: 0.12em;
+  color: var(--faint);
+  animation: mile-rise 0.5s ease both;
+  animation-delay: var(--d, 0ms);
+}
+
+.grow-offline {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--faint);
+}
+
+@media (max-height: 720px) {
+  .say-line,
+  .say-ph {
+    margin-bottom: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .say-line {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+  .grow-scan-line {
+    animation: none;
+    opacity: 0;
+  }
+  .grow:not(.is-writing) .c .v,
+  .grow:not(.is-writing) .axis line,
+  .mile .it,
+  .mile-rest {
+    animation: none;
+  }
+  .axis line {
+    stroke-dashoffset: 0;
+  }
+  .dial-base,
+  .dial-tick,
+  .dial-mark,
+  .dial-center {
+    animation: none !important;
+    opacity: 1;
+    stroke-dashoffset: 0;
+    transform: none;
+  }
+  .c .tr,
+  .c .tr i {
+    transition: none !important;
+  }
+  .grow:not(.is-writing) .c .tr {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  .grow:not(.is-writing) .c .tr i {
+    transform: scale(1);
+  }
+}

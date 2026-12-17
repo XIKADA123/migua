@@ -1,0 +1,371 @@
+from __future__ import annotations
+
+import json
+import logging
+import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import jieba
+
+from miluan.llm import llm_pool
+from miluan.harvest import page
+from miluan.harvest.score_result import read_jsonl
+from miluan.core import tasks as task_store
+from miluan.knowledge import answers
+from miluan.knowledge.wiki_page import MAX_RELATED, read_frontmatter, retarget_link, write_page
+
+from miluan.core import paths
+
+BATCH_DIR = paths.BATCH_DIR
+WIKI_DIR = paths.WIKI_DIR
+
+SUMMARY_CHARS = 1200
+MAX_ENTITIES = 8
+MAX_RELATIONS = 6
+MAX_ASSERTIONS = 6
+MAX_KEYWORDS = 10
+MAX_CONSECUTIVE_FAILURES = 3
+DEFAULT_WORKERS = 3
+# 把筛选通过的摘要拆成实体/关系/断言落到 wiki 页；同 slug 追加到页尾，不做语义合并也不裁冲突
+_WRITE_LOCK = threading.Lock()
+_TASK_LOCK = threading.Lock()
+
+SYSTEM_PROMPT = (
+    "你是麋鸹的编译器官。把候选摘要编译成知识命题，不要照抄原文整句。"
+    "只输出一个 JSON 对象，字段如下："
+    'slug（小写英文数字连字符）、entities（2-6 个实体）、'
+    "relations（1-4 条三元组 [主语, 关系, 宾语]）、"
+    "assertions（2-5 条有信息量的完整短句）、"
+    "search_keywords（3-8 个检索词）、confidence（0 到 1 的小数）、"
+    "related（0-3 个可能相关的 slug）。不要输出其他文字。"
+)
+
+log = logging.getLogger("compile")
+
+
+def load_kept() -> list[dict]:
+    kept = []
+    seen = set()
+    for path in sorted(BATCH_DIR.glob("scored_*.jsonl")):
+        for row in read_jsonl(path):
+            if not row.get("kept"):
+                continue
+            link = str(row.get("link") or "").strip()
+            if not link or link in seen:
+                continue
+            seen.add(link)
+            kept.append(row)
+    return kept
+
+
+def compiled_links() -> set[str]:
+    links = set()
+    for path in WIKI_DIR.glob("*.md"):
+        raw = read_frontmatter(path).get("source_links") or []
+        if isinstance(raw, str):
+            raw = [raw]
+        if not isinstance(raw, list):
+            continue
+        for link in raw:
+            text = str(link).strip()
+            if text:
+                links.add(text)
+    return links
+
+
+def pending_count() -> int:
+    # 喂给元决策的 uncompiled_entries，别让它看不见积压
+    done = compiled_links()
+    return sum(1 for item in load_kept() if str(item.get("link") or "") not in done)
+
+
+def clean_list(value, limit: int) -> list[str]:
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list):
+        return []
+    out = []
+    for item in value:
+        text = str(item).strip()
+        if text and text not in out:
+            out.append(text)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def clean_relations(value) -> list[list[str]]:
+    if not isinstance(value, list):
+        return []
+    out = []
+    for item in value:
+        if isinstance(item, (list, tuple)) and len(item) == 3:
+            triple = [str(part).strip() for part in item]
+            if all(triple):
+                out.append(triple)
+        if len(out) >= MAX_RELATIONS:
+            break
+    return out
+
+
+def clean_slug(raw, title: str) -> str:
+    text = str(raw or "").strip().lower()
+    text = re.sub(r"[^a-z0-9\u4e00-\u9fff-]+", "-", text).strip("-")
+    if not text:
+        tokens = [word for word in jieba.cut(title) if len(word.strip()) >= 2]
+        text = "-".join(tokens[:4]).strip("-")
+    return (text or "untitled")[:60]
+
+
+def fallback_keywords(title: str) -> list[str]:
+    words = []
+    for word in jieba.cut(title):
+        word = word.strip()
+        if len(word) >= 2 and word not in words:
+            words.append(word)
+        if len(words) >= 6:
+            break
+    return words
+
+
+def clean_confidence(value) -> float:
+    try:
+        return max(0.0, min(1.0, round(float(value), 2)))
+    except (TypeError, ValueError):
+        return 0.3
+
+
+def parse_payload(text: str, entry: dict) -> dict | None:
+    cleaned = re.sub(r"```(?:json)?", "", text or "").replace("```", "").strip()
+    data = None
+    try:
+        data = json.loads(cleaned)
+    except json.JSONDecodeError:
+        match = re.search(r"\{.*\}", cleaned, re.S)
+        if match:
+            try:
+                data = json.loads(match.group(0))
+            except json.JSONDecodeError:
+                data = None
+    if not isinstance(data, dict):
+        return None
+
+    title = str(entry.get("title") or "")
+    keywords = clean_list(data.get("search_keywords"), MAX_KEYWORDS) or fallback_keywords(title)
+    assertions = clean_list(data.get("assertions"), MAX_ASSERTIONS)
+    entities = clean_list(data.get("entities"), MAX_ENTITIES)
+    if not assertions or not keywords:
+        return None
+    return {
+        "slug": clean_slug(data.get("slug"), title),
+        "entities": entities,
+        "relations": clean_relations(data.get("relations")),
+        "assertions": assertions,
+        "search_keywords": keywords,
+        "confidence": clean_confidence(data.get("confidence")),
+        "related": clean_list(data.get("related"), MAX_RELATED),
+    }
+
+
+def call_compile(entry: dict, summary_chars: int = SUMMARY_CHARS) -> dict | None:
+    user = "\n".join(
+        [
+            f"标题：{entry.get('title', '')}",
+            f"来源：{entry.get('source', '')}",
+            f"摘要：{str(entry.get('summary', ''))[:summary_chars]}",
+            f"链接：{entry.get('link', '')}",
+        ]
+    )
+    text = llm_pool.chat(
+        [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user},
+        ],
+        temperature=0.2,
+    )
+    if not text or text.strip() == llm_pool.BUSY_REPLY:
+        log.warning("编译调用没拿到内容：%s", entry.get("title"))
+        return None
+    payload = parse_payload(text, entry)
+    if payload is None:
+        log.warning("编译结果解析失败：%s", entry.get("title"))
+    return payload
+
+
+def _workers(diet: dict) -> int:
+    try:
+        value = int((diet.get("compile") or {}).get("max_workers", DEFAULT_WORKERS))
+    except (TypeError, ValueError):
+        value = DEFAULT_WORKERS
+    return max(1, value)
+
+
+def _run_batch(items: list, worker, workers: int) -> list:
+    if not items:
+        return []
+    with ThreadPoolExecutor(max_workers=max(1, min(workers, len(items)))) as pool:
+        return list(pool.map(worker, items))
+
+
+def _compile_entry(entry: dict, summary_chars: int = SUMMARY_CHARS) -> dict | None:
+    try:
+        payload = call_compile(entry, summary_chars=summary_chars)
+    except Exception:
+        log.exception("编译失败：%s", entry.get("title"))
+        return None
+    if payload is None:
+        return None
+    with _WRITE_LOCK:
+        write_page(entry, payload, WIKI_DIR)
+    return payload
+
+
+def _compile_task(task: dict) -> bool:
+    try:
+        text = page.read_all(task)
+        if not text.strip():
+            with _TASK_LOCK:
+                task_store.update(task["id"], stage=task_store.STAGE_FAILED, error="正文丢失")
+            return False
+        entry = {
+            "title": task.get("title") or "",
+            "source": task.get("source") or "主动探索",
+            "summary": text,
+            "link": task.get("link") or "",
+        }
+        payload = call_compile(entry, summary_chars=6000)
+        if payload is None:
+            return False
+        with _WRITE_LOCK:
+            write_page(entry, payload, WIKI_DIR)
+        with _TASK_LOCK:
+            task_store.update(
+                task["id"],
+                stage=task_store.STAGE_DONE,
+                paused_reason=None,
+                next_intent=None,
+                error=None,
+            )
+        return True
+    except Exception:
+        log.exception("任务编译失败：%s", task.get("id"))
+        return False
+
+
+def run_task_compile(diet: dict, dry_run: bool = False, limit: int | None = None) -> dict:
+    ready = task_store.ready_tasks()
+    cap = int(limit if limit is not None else diet.get("compile", {}).get("max_tasks_per_run", 3))
+    summary = {"ready": len(ready), "compiled": 0, "failed": 0}
+    if dry_run:
+        summary["would_compile"] = min(len(ready), max(0, cap))
+        return summary
+
+    workers = _workers(diet)
+    todo = ready[: max(0, cap)]
+    for start in range(0, len(todo), workers):
+        chunk = todo[start:start + workers]
+        results = _run_batch(chunk, _compile_task, workers)
+        done = sum(1 for ok in results if ok)
+        summary["compiled"] += done
+        summary["failed"] += len(results) - done
+    return summary
+
+
+# 养育人说的：太长没进旧简的那些，攒在这等编成知识页；链接里带 answer_id，前端据此反查改口
+ANSWER_LINK_PREFIX = "keeper://answer/"
+
+
+def answer_link(answer_id: str) -> str:
+    return f"{ANSWER_LINK_PREFIX}{str(answer_id or '').strip()}"
+
+
+def answer_id_of(link: str) -> str:
+    text = str(link or "").strip()
+    return text[len(ANSWER_LINK_PREFIX):] if text.startswith(ANSWER_LINK_PREFIX) else ""
+
+
+def _answer_entry(row: dict) -> dict:
+    topic = str(row.get("topic") or "").strip()
+    query = str(row.get("query") or "").strip()
+    return {
+        "title": f"据养育人说 · {topic or query[:20] or '他讲的事'}",
+        "source": str(row.get("source") or "据养育人说"),
+        "summary": str(row.get("text") or ""),
+        "link": answer_link(row.get("answer_id") or ""),
+    }
+
+
+def run_answer_compile(diet: dict, dry_run: bool = False, limit: int = 1) -> dict:
+    """把待编的长回答编成知识页，编成一条就从待编里拿掉，别越堆越多。"""
+    cap = max(0, int(limit if limit is not None else 1))
+    rows = answers.backlog_entries(cap)
+    summary = {"backlog": len(answers.backlog_entries(0)), "compiled": 0, "failed": 0}
+    if not rows:
+        return summary
+    if dry_run:
+        summary["would_compile"] = min(len(rows), cap)
+        return summary
+    for row in rows:
+        entry = _answer_entry(row)
+        if not answer_id_of(entry["link"]):
+            continue
+        try:
+            payload = call_compile(entry)
+        except Exception:
+            log.exception("待编回答编译失败：%s", entry["title"])
+            payload = None
+        if payload is None:
+            summary["failed"] += 1
+            continue
+        with _WRITE_LOCK:
+            write_page(entry, payload, WIKI_DIR)
+        answers.drop_backlog([row.get("answer_id")])
+        summary["compiled"] += 1
+    return summary
+
+
+def retarget_answers(old_answer_id: str, new_answer_id: str) -> int:
+    """改口被接受后，页里挂的来源换成新条，改口按钮不会指回废条。"""
+    changed = retarget_link(
+        answer_link(old_answer_id),
+        answer_link(new_answer_id),
+        WIKI_DIR,
+    )
+    return changed
+
+
+def run_compile(diet: dict, dry_run: bool = False, limit: int | None = None) -> dict:
+    kept = load_kept()
+    done = compiled_links()
+    todo = [entry for entry in kept if str(entry.get("link") or "").strip() not in done]
+    already = len(kept) - len(todo)
+    # 可行集说这轮只能编几页就只编几页，不把积压一次爆完
+    if limit is not None:
+        todo = todo[: max(0, int(limit))]
+    summary = {
+        "kept": len(kept),
+        "already": already,
+        "compiled": 0,
+        "failed": 0,
+    }
+    if dry_run:
+        summary["would_compile"] = len(todo)
+        return summary
+
+    workers = _workers(diet)
+    failures = 0
+    for start in range(0, len(todo), workers):
+        chunk = todo[start:start + workers]
+        results = _run_batch(chunk, _compile_entry, workers)
+        done = sum(1 for payload in results if payload)
+        summary["compiled"] += done
+        summary["failed"] += len(results) - done
+        # 熔断：一批全失败就当作连续失败，别把后面的额度也烧光
+        failures = failures + len(results) if done == 0 else 0
+        if failures >= MAX_CONSECUTIVE_FAILURES:
+            log.warning("连续 %d 条编译失败，本轮先停", failures)
+            break
+
+    return summary
