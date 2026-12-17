@@ -370,22 +370,27 @@ def _read_revision(record: dict, state: dict, round_no: int) -> dict:
 
 
 def step_question(diet: dict, dry_run: bool, context: dict | None = None, round_no: int = 0) -> dict:
-    """她主动问养育人一个自己翻不到的问题：和觅食搜索词解耦，克制频率，睡着/累到不动。"""
+    """她主动开口：真需要他答的挂进账本等他答，只想说的话只留在对话流。
+    和觅食搜索词解耦，克制频率，睡着/累到不动。"""
     if dry_run:
-        return {"step": "question", "detail": "dry-run 跳过提问", "asked": False}
+        return {"step": "question", "detail": "dry-run 跳过开口", "asked": False}
     state = stats_rules.load_state()
     gate = stats_rules.fatigue_gate(state)
     if gate != "ok":
-        return {"step": "question", "detail": "她累了或在歇着，不开口问", "asked": False}
+        return {"step": "question", "detail": "她累了或在歇着，不开口", "asked": False}
     result = questions.propose(state, round_no, dry_run)
     if not result.get("asked"):
-        return {"step": "question", "detail": result.get("detail") or "她这次没想问", "asked": False}
+        return {"step": "question", "detail": result.get("detail") or "她这次没想开口", "asked": False}
     record = result["question"]
-    # 她的问题进对话流，养育人在对话页能看到并回答；频率门控由 questions.can_ask 把着
+    kind = questions.kind_of(record)
+    # 两种口子都进对话流；ask 那条才会在对话页挂出回答入口
     chat_memory.append("assistant", str(record.get("question") or ""))
+    event_kind, label = "question_ask", "主动问了养育人"
+    if kind == questions.KIND_CHAT:
+        event_kind, label = "question_chat", "主动搭话"
     stats_rules.record(
-        "question_ask",
-        "主动问了养育人",
+        event_kind,
+        label,
         round_no,
         note=str(record.get("question") or "")[:200],
         extra={"question_id": record.get("id"), "topic": record.get("topic")},

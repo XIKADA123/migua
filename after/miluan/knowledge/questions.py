@@ -25,17 +25,29 @@ LOCK_WAIT_SECONDS = 10
 MAX_QUESTION_CHARS = 60
 MAX_TOPIC_CHARS = 60
 MAX_READ = 100
+# 开口分两种：ask 是真要他答（判读、落地、占未答槽），chat 只是顺口说句话
+KIND_ASK = "ask"
+KIND_CHAT = "chat"
 # 克制频率：两次提问至少隔这么久，每天至多这么多个，同时只挂一个未答
 MIN_ASK_GAP_HOURS = 4
 MAX_PER_DAY = 2
+# 闲聊不占未答槽，门槛放宽：隔两小时能说一句，一天至多四句
+MIN_CHAT_GAP_HOURS = 2
+MAX_CHAT_PER_DAY = 4
 # 她读完判完、养育人却晾着不接话：连看这么多轮还没动静就自动收起，别堆在对话角落
 SWEEP_THRESHOLD = 3
 
 STATUS_ASKING = "asking"
 STATUS_ANSWERED = "answered"
 STATUS_READ = "read"
+# 闲聊没有作答这一步：说完就是终态，不进等待队列
+STATUS_SPOKEN = "spoken"
 # 她读完不信，养育人也不想接着聊：标这个，从对话页收起，不再算未答
 STATUS_DISMISSED = "dismissed"
+# 收起是谁的意思：不想聊 / 只当话题聊过 / 晾太久自动收
+DISMISSED_BY_KEEPER = "keeper"
+DISMISSED_BY_TOPIC = "topic"
+DISMISSED_BY_AUTO = "auto"
 
 _SPACE_RE = re.compile(r"\s+")
 log = logging.getLogger("questions")
@@ -118,7 +130,7 @@ def get(question_id: str) -> dict | None:
 
 
 def pending() -> list[dict]:
-    """还在等养育人回答的问题。同时只准有一个。"""
+    """还在等养育人回答的问题（闲聊不进这里）。同时只准有一个。"""
     return [row for row in load() if row.get("status") == STATUS_ASKING]
 
 
@@ -126,8 +138,13 @@ def _find(rows: list[dict], question_id: str) -> dict | None:
     return next((row for row in rows if row.get("id") == question_id), None)
 
 
-def last_ask_age_hours(now: datetime | None = None) -> float | None:
-    rows = load()
+def kind_of(row: dict) -> str:
+    """旧账本没有 kind 字段，一律当提问——当年只有这一种口子。"""
+    return KIND_CHAT if row.get("kind") == KIND_CHAT else KIND_ASK
+
+
+def last_ask_age_hours(now: datetime | None = None, kind: str = KIND_ASK) -> float | None:
+    rows = [row for row in load() if kind_of(row) == kind]
     if not rows:
         return None
     moment = _parse_ts(rows[-1].get("ts") or "")
@@ -137,41 +154,54 @@ def last_ask_age_hours(now: datetime | None = None) -> float | None:
     return max(0.0, (current - moment).total_seconds() / 3600)
 
 
-def today_count(now: datetime | None = None) -> int:
+def today_count(now: datetime | None = None, kind: str = KIND_ASK) -> int:
     current = (now or datetime.now().astimezone()).date()
     count = 0
     for row in load():
+        if kind_of(row) != kind:
+            continue
         moment = _parse_ts(row.get("ts") or "")
         if moment is not None and moment.date() == current:
             count += 1
     return count
 
 
-def can_ask(now: datetime | None = None) -> tuple[bool, str]:
-    """克制频率：无未答问题、距上次≥4小时、当天<2个。返回 (可不可以, 原因)。"""
+def can_ask(now: datetime | None = None, kind: str = KIND_ASK) -> tuple[bool, str]:
+    """克制频率，两种口子分开算。
+    ask：无未答问题、距上次≥4小时、当天<2个；chat：不看未答槽，隔2小时、当天<4句。"""
+    if kind == KIND_CHAT:
+        age = last_ask_age_hours(now, KIND_CHAT)
+        if age is not None and age < MIN_CHAT_GAP_HOURS:
+            return False, f"刚说过 {int(age * 60)} 分钟，先让他喘口气"
+        if today_count(now, KIND_CHAT) >= MAX_CHAT_PER_DAY:
+            return False, "今天已经念叨好几回了，收着点"
+        return True, ""
     if pending():
         return False, "还有一个问题等你答，先不开新口"
-    age = last_ask_age_hours(now)
+    age = last_ask_age_hours(now, KIND_ASK)
     if age is not None and age < MIN_ASK_GAP_HOURS:
         return False, f"才问过 {int(age * 60)} 分钟，等等再问"
-    if today_count(now) >= MAX_PER_DAY:
+    if today_count(now, KIND_ASK) >= MAX_PER_DAY:
         return False, "今天已经问过两轮了，明天再说"
     return True, ""
 
 
-def ask(question: str, topic: str = "", *, round_no: int = 0) -> dict:
+def ask(question: str, topic: str = "", *, round_no: int = 0, kind: str = KIND_ASK) -> dict:
     clean = _clip(question, MAX_QUESTION_CHARS)
     if not clean:
         return {"ok": False, "error": "问题不能为空"}
     topic = _clip(topic, MAX_TOPIC_CHARS)
+    kind = KIND_CHAT if kind == KIND_CHAT else KIND_ASK
     with _locked():
         data = _read()
         rows = data.get("questions") or []
         record = {
             "id": _new_id(),
+            "kind": kind,
             "question": clean,
             "topic": topic,
-            "status": STATUS_ASKING,
+            # 闲聊没人答，写完就是终态，不占「等她答」的槽
+            "status": STATUS_SPOKEN if kind == KIND_CHAT else STATUS_ASKING,
             "answer_id": None,
             "round": int(round_no or 0),
             "ts": now_iso(),
@@ -181,7 +211,7 @@ def ask(question: str, topic: str = "", *, round_no: int = 0) -> dict:
         rows.append(record)
         data["questions"] = rows
         _write(data)
-    log.info("她问：%s", clean)
+    log.info("她开口（%s）：%s", kind, clean)
     return {"ok": True, "question": record}
 
 
@@ -223,9 +253,12 @@ def read(question_id: str) -> dict | None:
         return dict(row)
 
 
-def dismiss(question_id: str) -> dict:
-    """养育人不想再聊这条：收起来，别再挂在对话页。
+def dismiss(question_id: str, by: str = DISMISSED_BY_KEEPER) -> dict:
+    """养育人把这条收起来，别再挂在对话页。
+    by=keeper 是不想聊这个；by=topic 是不按答收、只当话题聊过，她不当成被拒。
     她还在等答（asking）也可以晾——告诉她你不接这茬，要不要再问由她自己定。"""
+    if by not in (DISMISSED_BY_KEEPER, DISMISSED_BY_TOPIC):
+        by = DISMISSED_BY_KEEPER
     with _locked():
         data = _read()
         row = _find(data.get("questions") or [], question_id)
@@ -235,7 +268,7 @@ def dismiss(question_id: str) -> dict:
             return {"ok": False, "error": "这条已经收起来了"}
         row["status"] = STATUS_DISMISSED
         row["dismissed_ts"] = now_iso()
-        row.setdefault("dismissed_by", "keeper")
+        row["dismissed_by"] = by
         _write(data)
         return {"ok": True, "question": dict(row)}
 
@@ -268,7 +301,7 @@ def sweep_stale(latest_user_ts: str | None = None) -> dict:
             if count >= SWEEP_THRESHOLD:
                 row["status"] = STATUS_DISMISSED
                 row["dismissed_ts"] = now_iso()
-                row["dismissed_by"] = "auto"
+                row["dismissed_by"] = DISMISSED_BY_AUTO
                 dismissed.append(dict(row))
         if changed:
             _write(data)
@@ -282,13 +315,15 @@ def sweep_stale(latest_user_ts: str | None = None) -> dict:
 ASK_PROMPT = (
     PERSONA
     + "\n下面是你最近和养育人的往来、你问过他的问题、他答没答、你信没信。"
-    "先看清楚再决定要不要问新的：他刚答过、你还在掂量的事，就追着问清楚，别转头换个不相干的题；"
+    "先看清楚再决定要不要开口：他刚答过、你还在掂量的事，就追着问清楚，别转头换个不相干的题；"
     "你已经问过而且他答过的，别原样再问一遍。"
-    "只问你自己翻书、搜不到、或者想问他本人的事——关于他的、要他拿主意的、得有他在场才说得清的。"
-    "能直接搜到的事实别问，你自己会去查。没有就别问。"
-    "问的话一两句，六十个字以内，用你自己的语气，别客气别铺垫。"
-    '只输出 JSON，示例只给格式：{"ask": true, "question": "你平时几点睡", "topic": "作息"}。'
-    "不想问就把 ask 设成 false；别把示例或字段说明抄进去。"
+    "开口分两种：真需要他答、你自己翻书搜不到的事（关于他的、要他拿主意的）写成 ask，"
+    "能直接搜到的事实别问，你自己会去查；"
+    "只是想跟他说一句、听听他怎么看的，写成 chat，别指望他正经回。"
+    "对方说这次只能闲聊（这次能正经问他 是 false），你就只写 chat，别再抛要他答的问题。"
+    "话一两句，六十个字以内，用你自己的语气，别客气别铺垫。没有想说的就别开口。"
+    '只输出 JSON，示例只给格式：{"ask": true, "kind": "ask", "question": "你平时几点睡", "topic": "作息"}。'
+    "不想开口就把 ask 设成 false；别把示例或字段说明抄进去。"
 )
 
 _FENCE_RE = re.compile(r"```(?:json)?")
@@ -323,6 +358,10 @@ def recent_thread(limit_questions: int = 6, limit_chat: int = 8, limit_facts: in
             continue
         ans = answers.get(q["answer_id"]) if q.get("answer_id") else None
         topic = str(q.get("topic") or "")
+        if kind_of(q) == KIND_CHAT:
+            # 闲聊没有他答的那一步，只留一句她说过什么
+            lines.append(f"你顺口说过「{qtext}」" + (f"（{topic}）" if topic else ""))
+            continue
         ans_text = str((ans or {}).get("answer") or "")
         status = q.get("status")
         if status == STATUS_ASKING:
@@ -330,8 +369,11 @@ def recent_thread(limit_questions: int = 6, limit_chat: int = 8, limit_facts: in
         elif status == STATUS_ANSWERED:
             tail = "，他答了，你还没读判"
         elif status == STATUS_DISMISSED:
-            if q.get("dismissed_by") == "auto":
+            if q.get("dismissed_by") == DISMISSED_BY_AUTO:
                 tail = "，他晾着没接，这条你收起来了"
+            elif q.get("dismissed_by") == DISMISSED_BY_TOPIC:
+                # 他没按答收，是把它当话题聊过了：别当成被拒，可以顺着聊
+                tail = "，他没答，把这条当话题跟你聊过了"
             else:
                 # 他主动说了“不理”：她知道被拒了，可以追一句问为什么
                 tail = "，他不想聊这个，把这条收起来了；你想知道缘由可以追一句"
@@ -390,12 +432,13 @@ def _already_resolved(question: str, lookback: int = 10) -> str:
 
 
 def propose(state: dict, round_no: int = 0, dry_run: bool = False) -> dict:
-    """门控已由调用方（step_question）查过；这里只管问模型要不要问、问什么。"""
+    """门控已由调用方（step_question）查过；这里先看哪条口子开着，再让模型决定说什么。"""
     if dry_run:
-        return {"asked": False, "detail": "dry-run 跳过提问"}
-    ok, reason = can_ask()
-    if not ok:
-        return {"asked": False, "detail": reason}
+        return {"asked": False, "detail": "dry-run 跳过开口"}
+    ask_ok, ask_reason = can_ask(kind=KIND_ASK)
+    chat_ok, chat_reason = can_ask(kind=KIND_CHAT)
+    if not ask_ok and not chat_ok:
+        return {"asked": False, "detail": ask_reason or chat_reason}
     try:
         thread = recent_thread()
         raw = llm_pool.chat(
@@ -408,6 +451,8 @@ def propose(state: dict, round_no: int = 0, dry_run: bool = False) -> dict:
                             "round": round_no,
                             "trust": (state or {}).get("trust"),
                             "personality": (state or {}).get("personality") or {},
+                            "这次能正经问他": ask_ok,
+                            "这次能闲聊": chat_ok,
                             "你最近的往来": thread or ["（还没有和他的对话）"],
                         },
                         ensure_ascii=False,
@@ -417,19 +462,28 @@ def propose(state: dict, round_no: int = 0, dry_run: bool = False) -> dict:
             temperature=0.85,
         )
     except Exception as exc:
-        log.warning("提问失败：%s", exc)
-        return {"asked": False, "detail": f"提问失败：{exc}"}
+        log.warning("开口失败：%s", exc)
+        return {"asked": False, "detail": f"开口失败：{exc}"}
     data = _load_json(raw) or {}
     if data.get("ask") is not True:
-        return {"asked": False, "detail": "她这次没想问"}
+        return {"asked": False, "detail": "她这次没想开口"}
     question = _clip(data.get("question"), MAX_QUESTION_CHARS)
     if not question:
-        return {"asked": False, "detail": "她想问，但没说出来"}
-    resolved = _already_resolved(question)
-    if resolved:
-        return {"asked": False, "detail": f"这句她刚问过也答过了（{resolved}），不重问"}
+        return {"asked": False, "detail": "她想说，但没说出来"}
+    kind = KIND_CHAT if data.get("kind") == KIND_CHAT else KIND_ASK
+    # 她挑的那条口子关着就本轮作罢：想问却被未答槽堵着，别硬改成闲聊塞出去
+    if kind == KIND_ASK and not ask_ok:
+        return {"asked": False, "detail": ask_reason}
+    if kind == KIND_CHAT and not chat_ok:
+        return {"asked": False, "detail": chat_reason}
+    if kind == KIND_ASK:
+        resolved = _already_resolved(question)
+        if resolved:
+            return {"asked": False, "detail": f"这句她刚问过也答过了（{resolved}），不重问"}
     topic = _clip(data.get("topic"), MAX_TOPIC_CHARS)
-    result = ask(question, topic, round_no=round_no)
+    result = ask(question, topic, round_no=round_no, kind=kind)
     if not result.get("ok"):
         return {"asked": False, "detail": result.get("error") or "没记下来"}
-    return {"asked": True, "question": result["question"], "detail": f"她问：{question}"}
+    if kind == KIND_CHAT:
+        return {"asked": True, "kind": kind, "question": result["question"], "detail": f"她顺口说：{question}"}
+    return {"asked": True, "kind": kind, "question": result["question"], "detail": f"她问：{question}"}

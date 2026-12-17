@@ -115,6 +115,8 @@ RULES = {
     "curiosity": {"personality": {"curiosity": 1}},
     # 她主动问养育人一个自己翻不到的问题：好奇 +1，和觅食搜索词解耦
     "question_ask": {"personality": {"curiosity": 1}},
+    # 她只是想跟养育人说一句、听他怎么想（不等他答）：同样算好奇，但不进回答账本
+    "question_chat": {"personality": {"curiosity": 1}},
     # 她问过答过也判读完了，养育人晾着几轮不接话也不表态：自动收起，她对他的开放 −1
     "question_ignored": {"personality": {"openness": -1}},
     "visit": {"personality": {"openness": 1}},

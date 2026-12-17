@@ -99,6 +99,19 @@ class QuestionLedgerTests(_Base):
         self.assertIn("今天", reason)
         self.assertEqual(questions.today_count(now), 2)
 
+    def test_ask_chat_kind_not_waiting_for_answer(self):
+        # 闲聊只是她说一句：不进等待队列，也不算「她在问你」
+        row = questions.ask("今天风挺大", "天气", kind=questions.KIND_CHAT)["question"]
+        self.assertEqual(row["kind"], questions.KIND_CHAT)
+        self.assertEqual(row["status"], questions.STATUS_SPOKEN)
+        self.assertEqual(questions.pending(), [])
+
+    def test_chat_gate_not_blocked_by_pending_ask(self):
+        # 他还没答，她照样能顺口说两句：两条口子各算各的
+        questions.ask("你平时几点睡", "作息")
+        self.assertFalse(questions.can_ask(kind=questions.KIND_ASK)[0])
+        self.assertTrue(questions.can_ask(kind=questions.KIND_CHAT)[0])
+
     def test_status_flow_asking_answered_read(self):
         q = questions.ask("q", "t")["question"]
         self.assertEqual(questions.get(q["id"])["status"], questions.STATUS_ASKING)
@@ -124,6 +137,12 @@ class QuestionLedgerTests(_Base):
         self.assertTrue(questions.dismiss(q2["id"])["ok"])
         self.assertTrue(questions.get(q2["id"])["dismissed_ts"])
 
+    def test_dismiss_as_topic_marks_topic(self):
+        # 「作为话题」不是拒绝：标 topic，她在记忆里看到的是“当话题聊过”
+        q = questions.ask("q", "t")["question"]
+        self.assertTrue(questions.dismiss(q["id"], questions.DISMISSED_BY_TOPIC)["ok"])
+        self.assertEqual(questions.get(q["id"])["dismissed_by"], questions.DISMISSED_BY_TOPIC)
+
     def test_read_keeps_dismissed(self):
         # 答了但还没读就点「不理」：她下一轮读完只补 read_ts，不能把这条重新挂回对话页
         q = questions.ask("q", "t")["question"]
@@ -147,12 +166,27 @@ class QuestionProposeTests(_Base):
         self.assertEqual(len(pending), 1)
         self.assertEqual(pending[0]["question"], "你几点睡")
 
-    def test_propose_skips_when_not_asking(self):
+    def test_propose_refuses_new_ask_while_pending(self):
+        # 未答槽占着时她还能闲聊，但新问题必须先等上一个了结
         questions.ask("占着的问题", "t")
-        with mock.patch.object(questions.llm_pool, "chat") as chat:
+        with mock.patch.object(
+            questions.llm_pool, "chat",
+            return_value='{"ask": true, "kind": "ask", "question": "另一个问题", "topic": "t"}',
+        ):
             result = questions.propose({}, 1)
         self.assertFalse(result["asked"])
-        chat.assert_not_called()
+        self.assertIn("等你答", result["detail"])
+        self.assertEqual(len(questions.pending()), 1)
+
+    def test_propose_chat_kind_stays_out_of_pending(self):
+        with mock.patch.object(
+            questions.llm_pool, "chat",
+            return_value='{"ask": true, "kind": "chat", "question": "今天风真大", "topic": "天气"}',
+        ):
+            result = questions.propose({}, 1)
+        self.assertTrue(result["asked"])
+        self.assertEqual(result["kind"], questions.KIND_CHAT)
+        self.assertEqual(questions.pending(), [])
 
     def test_propose_skips_when_model_says_no(self):
         with mock.patch.object(questions.llm_pool, "chat", return_value='{"ask": false}'):
@@ -176,6 +210,23 @@ class QuestionStepTests(_Base):
         event = stats_rules.read_events()[-1]
         self.assertEqual(event["kind"], "question_ask")
         self.assertEqual(event["question_id"], "q1")
+
+    def test_step_question_chat_records_chat_event(self):
+        self._state(trust=50)
+        said = []
+        with mock.patch.object(
+            questions, "propose",
+            return_value={"asked": True, "kind": questions.KIND_CHAT,
+                          "question": {"id": "q2", "kind": questions.KIND_CHAT,
+                                       "question": "今天风真大", "topic": "天气"},
+                          "detail": "她顺口说：今天风真大"},
+        ), mock.patch.object(run_once.chat_memory, "append", side_effect=lambda role, text: said.append((role, text))):
+            result = run_once.step_question({}, False, {}, 1)
+        self.assertTrue(result["asked"])
+        self.assertEqual(said, [("assistant", "今天风真大")])
+        event = stats_rules.read_events()[-1]
+        self.assertEqual(event["kind"], "question_chat")
+        self.assertEqual(event["deltas"], {"curiosity": 1})
 
     def test_step_question_waits_when_sleeping(self):
         stats_rules.STATE_PATH.write_text(

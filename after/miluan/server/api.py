@@ -426,14 +426,16 @@ def api_questions():
             None,
         )
         revision = next((a for a in linked if a.get("kind") == answers.KIND_REVISION), None)
-        out.append({**q, "answer": revision or primary})
+        out.append({**q, "kind": questions.kind_of(q), "answer": revision or primary})
     return jsonify({"total": len(out), "asking": len(questions.pending()), "questions": out[::-1]})
 
 
 @app.post("/api/questions/<question_id>/dismiss")
 def api_question_dismiss(question_id: str):
-    # 她读完没被说服，养育人也不想接着聊：这条收起来，不再挂在对话页
-    result = questions.dismiss(question_id)
+    # 她读完没被说服，养育人把这条收起来：as_topic 表示不按答收、只当话题聊过
+    body = request.get_json(silent=True) or {}
+    by = questions.DISMISSED_BY_TOPIC if body.get("as_topic") else questions.DISMISSED_BY_KEEPER
+    result = questions.dismiss(question_id, by)
     if result.get("ok"):
         return jsonify(result)
     return jsonify(result), 404 if "没有" in str(result.get("error")) else 409
@@ -461,6 +463,8 @@ def api_answer_add():
         q = questions.get(question_id)
         if not q:
             return jsonify({"error": "找不到这个问题"}), 404
+        if questions.kind_of(q) != questions.KIND_ASK:
+            return jsonify({"error": "这条只是她顺口说的，不用答"}), 409
         if q.get("status") != questions.STATUS_ASKING:
             return jsonify({"error": "这个问题已经答过了，要改就点更正"}), 409
         result = answers.add(

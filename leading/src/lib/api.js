@@ -70,10 +70,10 @@ export const api = {
     }),
   answers: (limit = 200) => request(`/api/answer?limit=${limit}`),
   questions: (limit = 100) => request(`/api/questions?limit=${limit}`),
-  dismissQuestion: (id) =>
+  dismissQuestion: (id, asTopic = false) =>
     request(`/api/questions/${encodeURIComponent(id)}/dismiss`, {
       method: "POST",
-      body: JSON.stringify({}),
+      body: JSON.stringify(asTopic ? { as_topic: true } : {}),
     }),
   answer: (payload) =>
     request("/api/answer", {
