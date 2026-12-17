@@ -608,7 +608,7 @@ async function cancelAsk() {
   cancellingAsk.value = true;
   try {
     await api.cancelQueue(id);
-    notice.value = "不等了，这句话撤了。";
+    notice.value = "取消了，这句话撤了。";
     clearTyping();
     live.value = null;
     finishQueued();
@@ -1129,7 +1129,7 @@ onBeforeUnmount(() => {
           <template v-if="replyTarget">
             <span class="trace-her-wait-k">正在回复</span>
             <span class="trace-her-tip">「{{ replyTarget.text }}」</span>
-            <button type="button" class="trace-her-topic is-plain" @click="replyTarget = null">取消回复</button>
+            <button type="button" class="trace-her-topic is-plain" @click="replyTarget = null">取消</button>
           </template>
           <template v-else>
             <span class="trace-her-wait-k">她接着说</span>
@@ -1168,48 +1168,47 @@ onBeforeUnmount(() => {
         </p>
 
         <div v-if="questions.length" class="trace-questions">
-          <div v-for="q in visibleQuestions" :key="q.id" class="trace-q" :data-status="q.status">
-            <p class="trace-q-line">
-              <span class="trace-q-k">{{ qKicker(q) }}</span>
-              <span class="trace-q-text">{{ q.question }}</span>
-              <span v-if="q.topic" class="trace-q-topic">· {{ q.topic }}</span>
-              <template v-if="answeringQuestion?.id === q.id">
-                <span class="trace-q-count is-inline">{{ question.length }}/{{ MAX_ANSWER_CHARS }}</span>
-                <button type="button" class="trace-her-topic is-plain" @click="cancelAnswerQ">取消</button>
-              </template>
-              <template v-else-if="q.status === 'asking'">
-                <button type="button" class="trace-her-topic" @click="answerQ(q)">回答</button>
-                <button
-                  type="button"
-                  class="trace-her-topic is-plain"
-                  :disabled="qBusy"
-                  @click="dismissQ(q)"
-                >不理</button>
-              </template>
-            </p>
+          <p
+            v-for="q in visibleQuestions"
+            :key="q.id"
+            class="trace-her-wait"
+            :data-status="q.status"
+          >
+            <span class="trace-her-wait-k">{{ qKicker(q) }}</span>
+            <span class="trace-her-tip">「{{ q.question }}」</span>
+            <span v-if="q.topic" class="trace-her-tip">· {{ q.topic }}</span>
 
-            <p v-if="q.answer?.answer" class="trace-q-mine">
-              <span class="trace-q-mine-k">你答的</span>
-              <span class="trace-q-mine-text">{{ q.answer.answer }}</span>
-              <template v-if="q.status === 'answered'">
-                <span class="trace-q-state">等她读…</span>
-                <button
-                  type="button"
-                  class="trace-her-topic is-plain"
-                  :disabled="qBusy"
-                  @click="dismissQ(q)"
-                >不理</button>
-              </template>
-            </p>
-
-            <p v-if="q.status === 'read'" class="trace-q-verdict">
-              <span v-if="q.answer?.reply" class="trace-q-reply">「{{ q.answer.reply }}」</span>
+            <template v-if="answeringQuestion?.id === q.id">
+              <span class="trace-q-count">{{ question.length }}/{{ MAX_ANSWER_CHARS }}</span>
+              <button type="button" class="trace-her-topic is-plain" @click="cancelAnswerQ">取消</button>
+            </template>
+            <template v-else-if="q.status === 'asking'">
+              <button type="button" class="trace-her-topic" @click="answerQ(q)">回答</button>
+              <button
+                type="button"
+                class="trace-her-topic is-plain"
+                :disabled="qBusy"
+                @click="dismissQ(q)"
+              >不理</button>
+            </template>
+            <template v-else-if="q.status === 'answered'">
+              <span class="trace-her-tip">你答「{{ q.answer?.answer }}」</span>
+              <span class="trace-q-state">等她读…</span>
+              <button
+                type="button"
+                class="trace-her-topic is-plain"
+                :disabled="qBusy"
+                @click="dismissQ(q)"
+              >不理</button>
+            </template>
+            <template v-else-if="q.status === 'read'">
+              <span v-if="q.answer?.reply" class="trace-her-tip">「{{ q.answer.reply }}」</span>
               <span class="trace-q-state" :data-belief="q.answer?.belief">{{ qBeliefWord(q.answer) }}</span>
               <template v-if="qPersuaded(q)">
-                <span class="trace-q-count">{{ qLanded(q)?.word || "已记进旧简" }}</span>
+                <span class="trace-her-tip">{{ qLanded(q)?.word || "已记进旧简" }}</span>
                 <a
                   v-if="qLanded(q)"
-                  class="trace-her-topic is-plain"
+                  class="trace-her-topic"
                   :href="qLanded(q).to"
                 >去{{ qLanded(q).label }}改口</a>
               </template>
@@ -1227,8 +1226,8 @@ onBeforeUnmount(() => {
                   @click="dismissQ(q)"
                 >不理</button>
               </template>
-            </p>
-          </div>
+            </template>
+          </p>
           <button
             v-if="hiddenQCount"
             type="button"
@@ -1262,10 +1261,10 @@ onBeforeUnmount(() => {
         <button
           v-if="awaiting"
           type="button"
-          class="trace-cancel-wait"
+          class="trace-her-topic is-plain"
           :disabled="cancellingAsk"
           @click="cancelAsk"
-        >不等了</button>
+        >取消</button>
         <span
           class="trace-enter"
           :class="{ over: overLimit, busy: sending }"
@@ -1276,97 +1275,34 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* 往来区是正常流：问题、她接下的话、她留的话题依次往下排，不再叠在输入框上方 */
+/* 往来区是正常流：话题、她接着说、她的问题都按同一行排，按钮一律挂在行尾 */
 .trace-questions {
   display: flex;
   flex-direction: column;
   gap: 8px;
   max-width: 72ch;
 }
-.trace-q {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid rgba(216, 176, 106, 0.08);
+/* 还在等她回答的那条把标签提亮，和「她留了个话」那种闲聊区分开 */
+.trace-her-wait[data-status="asking"] .trace-her-wait-k {
+  color: #b58a3a;
 }
-.trace-q:last-of-type {
-  border-bottom: 0;
-  padding-bottom: 0;
-}
-.trace-cancel-wait {
-  margin-left: auto;
-  padding: 0 4px;
-  font-family: var(--sans);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  color: rgba(216, 176, 106, 0.55);
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-.trace-cancel-wait:hover {
-  color: var(--gold-1);
-}
-.trace-cancel-wait:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.trace-q-line,
-.trace-q-mine {
-  align-self: stretch;
-  margin: 0;
-  font-family: var(--sans);
-  font-size: 12px;
-  line-height: 1.6;
-}
-.trace-q-line {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-  color: var(--text);
-}
-.trace-q-line .trace-q-k,
-.trace-q-line .trace-q-topic {
-  margin: 0;
-}
-.trace-q-mine {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-  color: rgba(171, 148, 122, 0.82);
-  word-break: break-word;
-}
-.trace-q-mine .trace-q-mine-k {
-  margin: 0;
-}
-.trace-q-mine-text {
-  min-width: 0;
-  max-width: 100%;
-}
-.trace-q-line .trace-her-topic,
-.trace-q-mine .trace-her-topic {
-  margin: 0;
-}
-.trace-q-count.is-inline {
-  margin: 0;
-}
-.trace-q-verdict {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 0;
-}
-.trace-q-mine-k {
+.trace-q-count {
   margin-right: 8px;
   font-family: var(--mono);
-  font-size: 9.5px;
-  letter-spacing: 0.08em;
+  font-size: 10px;
   color: rgba(171, 148, 122, 0.45);
+}
+.trace-q-state {
+  margin-right: 8px;
+  font-family: var(--sans);
+  font-size: 12px;
+  color: rgba(171, 148, 122, 0.55);
+}
+.trace-q-state[data-belief="believe"] {
+  color: #4a8a5a;
+}
+.trace-q-state[data-belief="doubt"] {
+  color: #b55a5a;
 }
 .trace-q-more {
   align-self: flex-start;
@@ -1379,47 +1315,15 @@ onBeforeUnmount(() => {
   color: rgba(171, 148, 122, 0.5);
   cursor: pointer;
 }
-.trace-questions a.trace-her-topic {
-  text-decoration: none;
-}
 .trace-q-more:hover {
   color: var(--gold);
 }
-.trace-q-k {
-  color: rgba(171, 148, 122, 0.55);
-  margin-right: 8px;
-  font-family: var(--mono);
-  font-size: 9.5px;
-  letter-spacing: 0.08em;
+.trace-questions a.trace-her-topic {
+  text-decoration: none;
 }
-.trace-q[data-status="asking"] .trace-q-k {
-  color: #b58a3a;
-}
-.trace-q-topic {
-  color: rgba(171, 148, 122, 0.7);
-  margin-left: 6px;
-}
-.trace-q-state {
-  font-family: var(--sans);
-  font-size: 11px;
-  color: rgba(171, 148, 122, 0.55);
-}
-.trace-q-state[data-belief="believe"] {
-  color: #4a8a5a;
-}
-.trace-q-state[data-belief="doubt"] {
-  color: #b55a5a;
-}
-.trace-q-reply {
-  font-family: var(--serif);
-  font-size: 13px;
-  line-height: 1.8;
-  color: rgba(240, 229, 211, 0.82);
-}
-.trace-q-count {
-  font-family: var(--mono);
-  font-size: 10px;
-  color: rgba(171, 148, 122, 0.45);
-  margin-right: auto;
+/* 输入行的「取消」跟往来区同款，只是不跟输入框抢间距 */
+.trace-form .trace-her-topic {
+  flex: none;
+  margin: 0;
 }
 </style>
