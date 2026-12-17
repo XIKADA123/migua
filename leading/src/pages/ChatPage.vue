@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import TraceLine from "../components/TraceLine.vue";
 import TraceRead from "../components/TraceRead.vue";
@@ -162,6 +162,22 @@ const topicLabel = computed(() => {
   if (pendingTopic.value) return "已选择话题";
   return topicMode.value === "continue" ? "接上一次" : "新话题";
 });
+// 半小时内进来默认接着上一次聊；过了就回到新话题
+const CONTINUE_WINDOW_MS = 30 * 60 * 1000;
+let topicDefaulted = false;
+watch(
+  peaks,
+  (list) => {
+    if (topicDefaulted || !list.length) return;
+    topicDefaulted = true;
+    const lastAt = Number(list[list.length - 1]?.topic?.end) || 0;
+    if (lastTopic.value && lastAt && Date.now() - lastAt <= CONTINUE_WINDOW_MS) {
+      topicMode.value = "continue";
+    }
+  },
+  { immediate: true },
+);
+
 function cycleTopic() {
   if (pendingTopic.value) {
     pendingTopic.value = "";
