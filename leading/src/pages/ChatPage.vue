@@ -596,6 +596,24 @@ async function dismissQ(q) {
     qBusy.value = false;
   }
 }
+// 她还没读到之前，回答可以拿回来重答；读过之后只能改口，不能撤回
+async function withdrawAnswerQ(q) {
+  const answerId = String(q?.answer?.id || "");
+  if (!answerId || qBusy.value) return;
+  qBusy.value = true;
+  error.value = "";
+  notice.value = "";
+  try {
+    await api.withdrawAnswer(answerId);
+    if (answeringQuestion.value?.id === q?.id) answeringQuestion.value = null;
+    notice.value = "回答撤回了，这题还能重答。";
+    await loadQuestions();
+  } catch (err) {
+    error.value = err.message || String(err);
+  } finally {
+    qBusy.value = false;
+  }
+}
 // 晾她抛的话题：本地先收起来，同时记进服务端，她下一轮还想聊就再冒出来
 async function dismissInitiative() {
   const ts = String(initiative.value?.ts || "");
@@ -1296,6 +1314,12 @@ onBeforeUnmount(() => {
             <template v-if="q.status === 'answered'">
               <span class="trace-her-tip">你答「{{ q.answer?.answer }}」</span>
               <span class="trace-q-state">等她读…</span>
+              <button
+                type="button"
+                class="trace-her-topic is-plain"
+                :disabled="qBusy || !q.answer?.id"
+                @click="withdrawAnswerQ(q)"
+              >撤回回答</button>
               <button
                 type="button"
                 class="trace-her-topic is-plain"

@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import tempfile
+import uuid
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -51,7 +52,7 @@ def _empty() -> dict:
 
 
 def _new_id() -> str:
-    return f"a_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:-3]}"
+    return f"a_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:-3]}_{uuid.uuid4().hex[:6]}"
 
 
 def _clip(value, size: int) -> str:
@@ -479,7 +480,9 @@ def known_context(topic: str, max_facts: int = 3, max_pages: int = 2) -> str:
         text = str(row.get("text") or "")
         if key in text or key in str(row.get("topic") or ""):
             src = row.get("source") or "旧简"
-            lines.append(f"- {src}：{_clip(text, 180)}")
+            query = str(row.get("query") or "").strip()
+            asked = f"你问过「{_clip(query, 60)}」，" if query else ""
+            lines.append(f"- {src}：{asked}{_clip(text, 180)}")
         if len(lines) >= max_facts:
             break
     if paths.WIKI_DIR.exists():

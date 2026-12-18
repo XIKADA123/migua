@@ -134,6 +134,11 @@ watch(menuOpen, (open) => {
     hovered.value = null;
   }
 });
+watch(booting, (on) => {
+  if (on) return;
+  window.__miluanBooted = true;
+  window.dispatchEvent(new CustomEvent("miluan:booted"));
+});
 
 onMounted(() => {
   window.addEventListener("hashchange", onHash);

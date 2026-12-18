@@ -27,6 +27,7 @@ from miluan.output import report
 from miluan.core import step_policy
 from miluan.core import stats_rules
 from miluan.knowledge import wiki_compile
+from miluan.knowledge import long_memory
 from miluan.knowledge import visit
 from miluan.knowledge import followup
 from miluan.knowledge import feeds
@@ -156,12 +157,19 @@ def step_feed(diet: dict, dry_run: bool, context: dict | None = None, round_no: 
     if dry_run:
         return {"step": "feed", "detail": "dry-run 跳过投喂"}
     basket = feeds.pending()
-    if not basket:
-        return {"step": "feed", "detail": "篮子里没有投喂"}
     state = stats_rules.load_state()
     gate = stats_rules.fatigue_gate(state)
     if gate != "ok":
+        if not basket:
+            return {"step": "feed", "detail": "篮子里没有投喂"}
         return {"step": "feed", "detail": "她累了或在歇着，投喂先不动", "count": 0}
+    # 上一轮读完但短评失败/没收口的投喂，趁门控正常补评；三次失败会自动收口，不卡在 taken
+    retried = feeds.comment_pending(round_no)
+    if not basket:
+        detail = "篮子里没有投喂"
+        if retried:
+            detail += f"（补了 {retried} 条投喂短评）"
+        return {"step": "feed", "detail": detail, "count": 0}
 
     status = state.get("status") or {}
     personality = state.get("personality") or {}
@@ -473,6 +481,9 @@ def step_filter(diet: dict, dry_run: bool, context: dict | None = None, round_no
 
 
 def step_compile(diet: dict, dry_run: bool, context: dict | None = None, round_no: int = 0) -> dict:
+    # 没有读完的任务、也没有筛选遗留的待编摘要就早点退出，免得每轮都重算可行集
+    if not task_store.ready_tasks() and wiki_compile.pending_count() <= 0:
+        return {"step": "compile", "detail": "没有要编的"}
     # 编译前用最新三围重算可行集：专注被读磨到 0 就编不了
     cap = capacity.evaluate(stats_rules.load_state(), int(diet["work"]["chunk_chars"]))
     limit = min(int(diet["compile"]["max_tasks_per_run"]), int(cap["limits"]["compile_pages"]))
@@ -517,6 +528,10 @@ def step_backlog(diet: dict, dry_run: bool, context: dict | None = None, round_n
 
 def step_visit(diet: dict, dry_run: bool, context: dict | None = None, round_no: int = 0) -> dict:
     return visit.run(dry_run)
+
+
+def step_memory(diet: dict, dry_run: bool, context: dict | None = None, round_no: int = 0) -> dict:
+    return long_memory.run(dry_run)
 
 
 def step_followup(diet: dict, dry_run: bool, context: dict | None = None, round_no: int = 0) -> dict:
@@ -612,12 +627,19 @@ def _round_idle(steps: list[dict]) -> bool:
         return False
     if (by_name.get("followup") or {}).get("said"):
         return False
+    if int(((by_name.get("memory") or {}).get("raw") or {}).get("changed") or 0) > 0:
+        return False
     return True
 
 
 def run_round(dry_run: bool) -> dict:
     diet = config.load_diet()
     layout = ensure_layout(dry_run)
+    if not dry_run:
+        # 旧版本毫秒 id 撞号会让同一 id 的任务互相覆盖，开跑前先修一遍
+        repaired = task_store.ensure_unique_ids()
+        if repaired:
+            layout.append(f"修复 {repaired} 条重复任务 id")
     summary = {"dry_run": dry_run, "layout": layout, "steps": []}
 
     with progress_store.hold_progress() as progress:
@@ -730,10 +752,8 @@ def run_round(dry_run: bool) -> dict:
                 if gate == "ok":
                     steps.append(step_curiosity)
                 steps.append(step_forage)
-            # 累到门控线以上只剩吃和睡：不送筛选、不回看、不主动接话
+            # 读完正文的任务直接进编译：只要有 ready_compile 就编，不再等模型点头
             if gate == "ok":
-                steps.append(step_filter)
-            if decision["should_compile"]:
                 steps.append(step_compile)
             # 待编的长回答同样吃专注，累到门控线以上就不编
             if gate == "ok":
@@ -742,6 +762,7 @@ def run_round(dry_run: bool) -> dict:
                 steps.append(step_visit)
             if gate == "ok":
                 steps.append(step_followup)
+                steps.append(step_memory)
             progress["step_total"] = len(steps)
 
             for index, step in enumerate(steps, 1):

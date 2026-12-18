@@ -34,9 +34,9 @@ _TASK_LOCK = threading.Lock()
 
 SYSTEM_PROMPT = (
     "你是麋鸹的编译器官。把候选摘要编译成知识命题，不要照抄原文整句。"
-    "只输出一个 JSON 对象，字段如下："
+    "只输出一个严格合法的 JSON 对象：每个元素之间必须有英文逗号，字符串用英文双引号，不要尾逗号。字段如下："
     'slug（小写英文数字连字符）、entities（2-6 个实体）、'
-    "relations（1-4 条三元组 [主语, 关系, 宾语]）、"
+    "relations（1-4 条三元组，每条必须是正好三项的数组 [主语, 关系, 宾语]）、"
     "assertions（2-5 条有信息量的完整短句）、"
     "search_keywords（3-8 个检索词）、confidence（0 到 1 的小数）、"
     "related（0-3 个可能相关的 slug）。不要输出其他文字。"
@@ -137,18 +137,27 @@ def clean_confidence(value) -> float:
         return 0.3
 
 
+def _load_json_tolerant(raw: str):
+    """模型偶尔吐不合法 JSON（如数组里两个字符串之间漏逗号）；先原样解析，再修常见笔误。"""
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        pass
+    fixed = re.sub(r",\s*([\]}])", r"\1", raw)
+    fixed = re.sub(r'(?<!\\)"\s+(?=")', '", ', fixed)
+    try:
+        return json.loads(fixed)
+    except json.JSONDecodeError:
+        return None
+
+
 def parse_payload(text: str, entry: dict) -> dict | None:
     cleaned = re.sub(r"```(?:json)?", "", text or "").replace("```", "").strip()
-    data = None
-    try:
-        data = json.loads(cleaned)
-    except json.JSONDecodeError:
+    data = _load_json_tolerant(cleaned)
+    if data is None:
         match = re.search(r"\{.*\}", cleaned, re.S)
         if match:
-            try:
-                data = json.loads(match.group(0))
-            except json.JSONDecodeError:
-                data = None
+            data = _load_json_tolerant(match.group(0))
     if not isinstance(data, dict):
         return None
 
@@ -256,20 +265,43 @@ def _compile_task(task: dict) -> bool:
 
 def run_task_compile(diet: dict, dry_run: bool = False, limit: int | None = None) -> dict:
     ready = task_store.ready_tasks()
-    cap = int(limit if limit is not None else diet.get("compile", {}).get("max_tasks_per_run", 3))
-    summary = {"ready": len(ready), "compiled": 0, "failed": 0}
+    done_links = compiled_links()
+    todo = []
+    skipped = 0
+    for task in ready:
+        link = str(task.get("link") or "").strip()
+        if link and link in done_links:
+            # 同链接已经成页：直接把任务收口，重试或补跑不再追加重复内容
+            if not dry_run:
+                task_store.update(
+                    task["id"],
+                    stage=task_store.STAGE_DONE,
+                    paused_reason=None,
+                    next_intent=None,
+                    error=None,
+                )
+            skipped += 1
+            continue
+        todo.append(task)
+    cap = max(0, int(limit if limit is not None else diet.get("compile", {}).get("max_tasks_per_run", 3)))
+    summary = {"ready": len(ready), "compiled": 0, "failed": 0, "skipped": skipped}
     if dry_run:
-        summary["would_compile"] = min(len(ready), max(0, cap))
+        summary["would_compile"] = min(len(todo), cap)
         return summary
 
     workers = _workers(diet)
-    todo = ready[: max(0, cap)]
+    todo = todo[:cap]
+    failures = 0
     for start in range(0, len(todo), workers):
         chunk = todo[start:start + workers]
         results = _run_batch(chunk, _compile_task, workers)
         done = sum(1 for ok in results if ok)
         summary["compiled"] += done
         summary["failed"] += len(results) - done
+        failures = failures + len(results) if done == 0 else 0
+        if failures >= MAX_CONSECUTIVE_FAILURES:
+            log.warning("连续 %d 条任务编译失败，本轮先停", failures)
+            break
     return summary
 
 
@@ -301,15 +333,21 @@ def run_answer_compile(diet: dict, dry_run: bool = False, limit: int = 1) -> dic
     """把待编的长回答编成知识页，编成一条就从待编里拿掉，别越堆越多。"""
     cap = max(0, int(limit if limit is not None else 1))
     rows = answers.backlog_entries(cap)
-    summary = {"backlog": len(answers.backlog_entries(0)), "compiled": 0, "failed": 0}
+    summary = {"backlog": len(answers.backlog_entries(0)), "compiled": 0, "failed": 0, "skipped": 0}
     if not rows:
         return summary
     if dry_run:
         summary["would_compile"] = min(len(rows), cap)
         return summary
+    done_links = compiled_links()
     for row in rows:
         entry = _answer_entry(row)
         if not answer_id_of(entry["link"]):
+            continue
+        if entry["link"] in done_links:
+            # 上次已落页但没来得及从待编移除：补删待编，不再重复编一遍
+            answers.drop_backlog([row.get("answer_id")])
+            summary["skipped"] += 1
             continue
         try:
             payload = call_compile(entry)

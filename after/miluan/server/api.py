@@ -25,6 +25,7 @@ from miluan.knowledge import questions
 from miluan.knowledge import knock
 from miluan.knowledge import looks
 from miluan.knowledge import keeper_notes
+from miluan.knowledge import long_memory
 from miluan.knowledge import invite
 from miluan.knowledge import topic_title
 from miluan.harvest import curiosity
@@ -570,7 +571,7 @@ def api_feed_remove(feed_id: str):
 
 @app.get("/api/memory")
 def api_memory():
-    long_term = _read_json(MEMORY_PATH, None)
+    long_term = long_memory.view()
     limit = request.args.get("limit", default=8, type=int)
     limit = max(1, min(50, limit))
     short_term = activity.recent(limit)

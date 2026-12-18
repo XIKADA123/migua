@@ -74,6 +74,7 @@ export const STEP_LABELS = {
   sleep: "睡",
   sweep: "收旧问题",
   followup: "接话",
+  memory: "沉淀",
   invite: "叫她留话",
   rest: "歇着",
   events_append: "写事件",

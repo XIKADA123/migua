@@ -368,9 +368,27 @@ def operations_note(question: str = "") -> str:
     names = "、".join(str(row.get("name") or "") for row in reached if isinstance(row, dict) and row.get("name"))
     if names:
         lines.append("已经到过的成长节点：" + _clip(names, 160))
+    try:
+        from miluan.knowledge import long_memory
+
+        inner = long_memory.prompt_note(6)
+        if inner:
+            lines.append("你自己沉淀下来的：" + inner)
+    except Exception:
+        pass
     memory = _read_json(paths.MEMORY_PATH, None)
     if isinstance(memory, dict) and memory:
-        lines.append("更早记下的：" + _clip(json.dumps(memory, ensure_ascii=False), 500))
+        facts = []
+        for row in memory.get("facts") or []:
+            if not isinstance(row, dict):
+                continue
+            text = str(row.get("text") or "").strip()
+            if not text:
+                continue
+            query = str(row.get("query") or "").strip()
+            facts.append(f"你问「{_clip(query, 40)}」→ {text}" if query else text)
+        if facts:
+            lines.append("据养育人说、你记着的：" + _clip("；".join(facts[-4:]), 500))
     return "\n".join(lines)
 
 
