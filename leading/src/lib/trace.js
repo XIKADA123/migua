@@ -156,10 +156,13 @@ function asksBack(turn) {
 
 function sameTopic(prev, turn) {
   if (!prev) return false;
-  if (turn.start - prev.end > TOPIC_WINDOW) return false;
-  const a = normalize(prev.userText);
   const b = normalize(turn.userText);
-  if (!a || !b) return false;
+  if (!b) return false;
+  // 她自己先开口的那轮没有 user 文本（她在对话页抛的话、问的话）：下一句就是回她，隔多久都算同一个来回
+  if (!prev.userText) return true;
+  if (turn.start - prev.end > TOPIC_WINDOW) return false;
+  const a = normalize(prev.userText || prev.reply);
+  if (!a) return false;
 
   const mine = bigrams(b);
   const theirs = bigrams(a);
