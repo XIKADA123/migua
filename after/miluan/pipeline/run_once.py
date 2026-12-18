@@ -420,6 +420,7 @@ def step_sweep(diet: dict, dry_run: bool, context: dict | None = None, round_no:
             "晾着没接话，开放降了",
             round_no,
             note=str(row.get("question") or "")[:200],
+            trust=-1,
             extra={"question_id": row.get("id"), "auto": True},
         )
     count = len(result.get("dismissed") or [])

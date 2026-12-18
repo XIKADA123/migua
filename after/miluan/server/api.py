@@ -455,6 +455,19 @@ def api_question_dismiss(question_id: str):
     by = questions.DISMISSED_BY_TOPIC if body.get("as_topic") else questions.DISMISSED_BY_KEEPER
     result = questions.dismiss(question_id, by)
     if result.get("ok"):
+        note = str((result.get("question") or {}).get("question") or "")[:200]
+        if by == questions.DISMISSED_BY_TOPIC:
+            # 不答、只当话题聊过：不算拒绝，好奇 +1
+            stats_rules.record(
+                "dismiss_topic", "不答，只当话题聊过", _current_round(),
+                note=note, extra={"question_id": question_id, "by": by},
+            )
+        else:
+            # 明确拒绝：人更固执，信任 −2
+            stats_rules.record(
+                "dismiss_keeper", "不想聊这条", _current_round(),
+                note=note, trust=-2, extra={"question_id": question_id, "by": by},
+            )
         return jsonify(result)
     return jsonify(result), 404 if "没有" in str(result.get("error")) else 409
 

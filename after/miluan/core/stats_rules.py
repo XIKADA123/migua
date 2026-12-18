@@ -117,8 +117,12 @@ RULES = {
     "question_ask": {"personality": {"curiosity": 1}},
     # 她只是想跟养育人说一句、听他怎么想（不等他答）：同样算好奇，但不进回答账本
     "question_chat": {"personality": {"curiosity": 1}},
-    # 她问过答过也判读完了，养育人晾着几轮不接话也不表态：自动收起，她对他的开放 −1
-    "question_ignored": {"personality": {"openness": -1}},
+    # 她问过答过也判读完了，养育人晾着几轮不接话也不表态：自动收起，开放 −1、更犹豫，信任另行 −1
+    "question_ignored": {"personality": {"openness": -1, "caution": 2}},
+    # 养育人明确说不想聊这条：她记着，人更固执，信任另行 −2
+    "dismiss_keeper": {"personality": {"stubbornness": 2}},
+    # 他不答、只当话题聊过：不算拒绝，好奇 +1
+    "dismiss_topic": {"personality": {"curiosity": 1}},
     "visit": {"personality": {"openness": 1}},
     "followup": {"status": {"fatigue": 1}, "personality": {"openness": 1}},
     # 投喂：收下（登记待读）才算进粮仓，尝了好奇 +1；合口/不合口/不碰各动一格人格

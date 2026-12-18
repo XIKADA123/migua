@@ -311,10 +311,18 @@ export function buildTopics(turns) {
   for (const topic of topics) {
     topic.count = topic.turns.length;
     topic.durMin = Math.max(1, Math.round((topic.end - topic.start) / 60000));
-    topic.title = topic.picked || titleOf(topic);
+    // 标题只认她的原话或你选中的那句；两样都没有，才用字面挑词垫底
+    topic.title = topic.picked || herLine(topic) || titleOf(topic);
   }
 
   return topics;
+}
+
+// 她在这段里亲口说过的第一句：短就拿来当标题，太长就让它退回字面挑词
+function herLine(topic) {
+  const said = (topic.turns || []).find((turn) => turn.selfTalk && turn.reply);
+  const line = String(said?.reply || "").split(/[。！？!?\n]/)[0].trim();
+  return line.length >= 2 && line.length <= 18 ? line : "";
 }
 
 function peakPath(x, w, h) {
