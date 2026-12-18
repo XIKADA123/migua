@@ -6,8 +6,10 @@ import presetFile from "../figure/default-preset.json";
 
 // 人形：分层角色引擎只认 canvas 和参数，页面这一层只管取景、敲头和睁闭眼
 const props = defineProps({
-  // 疲惫值：75–85 是犯困（表情帧 4），≥85 才是长睡闭眼
+  // 疲惫值：75–85 是犯困（表情帧 4）；睡着时不分疲惫高低，一律闭眼
   fatigue: { type: Number, default: 0 },
+  // 她真在睡（后台排的觉）：这时候闭到底，别让疲惫掉回 85 以下就睁眼
+  sleeping: { type: Boolean, default: false },
   // 后台情绪：喜/怒/哀/羞/惊，0–100，只用来挑表情帧与语气参数
   mood: { type: Object, default: () => ({}) },
   interactive: { type: Boolean, default: true },
@@ -392,7 +394,8 @@ function setExpression(frame, tone) {
 function applyFace() {
   if (!controller) return;
   if (flash && performance.now() >= flash.until) flash = null;
-  const deep = props.fatigue >= DEEP;
+  // 睡着只管闭眼：疲惫从 95 掉到 30 的整场觉里都是闭着的，不会掉到 85 以下就变成“困”
+  const deep = props.sleeping || props.fatigue >= DEEP;
   // 长睡不演临场小表情，但怒/惊本来就能越过闭眼，别把它们一起吞掉
   if (flash && deep && flash.key !== "anger" && flash.key !== "surprise") flash = null;
   // 怒/惊一上来，害羞这类临场小表情当场让位，别两张脸打架
@@ -474,7 +477,7 @@ function nextFrame() {
 
 // 醒着敲：闭一下眼；长睡不眨眼，交给怒/惊表情
 function knockPulse() {
-  if (props.fatigue >= DEEP) return;
+  if (props.sleeping || props.fatigue >= DEEP) return;
   pulse = { closed: true, until: performance.now() + 150 };
   applyFace();
   clearTimeout(pulseTimer);
@@ -489,6 +492,10 @@ function knockPulse() {
 
 watch(
   () => props.fatigue,
+  () => applyFace()
+);
+watch(
+  () => props.sleeping,
   () => applyFace()
 );
 watch(

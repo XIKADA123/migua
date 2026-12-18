@@ -424,6 +424,7 @@ onBeforeUnmount(() => {
       <FigureForm
         ref="figure"
         :fatigue="fatigue"
+        :sleeping="Boolean(schedule.sleeping)"
         :mood="mood"
         :interactive="interactive && form === '人'"
         @knock="onFigureKnock"
