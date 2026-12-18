@@ -28,9 +28,7 @@ MAX_READ = 100
 # 开口分两种：ask 是真要他答（判读、落地、占未答槽），chat 只是顺口说句话
 KIND_ASK = "ask"
 KIND_CHAT = "chat"
-# 克制频率：两次提问至少隔这么久，每天至多这么多个，同时只挂一个未答
-MIN_ASK_GAP_HOURS = 4
-MAX_PER_DAY = 2
+# 同时只挂一个未答：这条不是配额，是她没得到回音之前不会另起一个口
 # 这句话在她心里有多重：1 顺口一问，2 想知道，3 问到自己身上、你俩之间的事
 WEIGHT_LIGHT = 1
 WEIGHT_DEFAULT = 2
@@ -48,9 +46,20 @@ def _clamp_weight(value) -> int:
 def weight_of(record: dict | None) -> int:
     """旧账本没有这个字段，按「中等」算。"""
     return _clamp_weight((record or {}).get("weight") or WEIGHT_DEFAULT)
-# 闲聊不占未答槽，门槛放宽：隔两小时能说一句，一天至多四句
-MIN_CHAT_GAP_HOURS = 2
-MAX_CHAT_PER_DAY = 4
+# 开口意愿：不看钟点、不数配额，只看她此刻还剩多少心气
+WILLING_BASE = 60
+WILLING_ASK_LINE = 55
+WILLING_CHAT_LINE = 45
+# 刚开过口一时懒得再说：隔一阵自己散尽，不是禁止，是记在心里
+RECENT_ASK_HOURS = 2.0
+RECENT_ASK_PENALTY = 20.0
+RECENT_CHAT_HOURS = 1.0
+RECENT_CHAT_PENALTY = 14.0
+# 被拒、被晾的记忆：越近越沉，过两天、过一天才淡
+REBUFF_HOURS = 48.0
+REBUFF_PENALTY = 30.0
+IGNORED_HOURS = 24.0
+IGNORED_PENALTY = 14.0
 # 她读完判完、养育人却晾着不接话：连看这么多轮还没动静就自动收起，别堆在对话角落
 SWEEP_THRESHOLD = 3
 
@@ -160,47 +169,106 @@ def kind_of(row: dict) -> str:
     return KIND_CHAT if row.get("kind") == KIND_CHAT else KIND_ASK
 
 
-def last_ask_age_hours(now: datetime | None = None, kind: str = KIND_ASK) -> float | None:
-    rows = [row for row in load() if kind_of(row) == kind]
-    if not rows:
-        return None
-    moment = _parse_ts(rows[-1].get("ts") or "")
+def _age_hours(raw: str, now: datetime | None = None) -> float | None:
+    moment = _parse_ts(str(raw or ""))
     if moment is None:
         return None
     current = now or datetime.now().astimezone()
     return max(0.0, (current - moment).total_seconds() / 3600)
 
 
-def today_count(now: datetime | None = None, kind: str = KIND_ASK) -> int:
-    current = (now or datetime.now().astimezone()).date()
-    count = 0
-    for row in load():
-        if kind_of(row) != kind:
-            continue
-        moment = _parse_ts(row.get("ts") or "")
-        if moment is not None and moment.date() == current:
-            count += 1
-    return count
+def last_ask_age_hours(now: datetime | None = None, kind: str = KIND_ASK) -> float | None:
+    rows = [row for row in load() if kind_of(row) == kind]
+    if not rows:
+        return None
+    return _age_hours(rows[-1].get("ts") or "", now)
 
 
-def can_ask(now: datetime | None = None, kind: str = KIND_ASK) -> tuple[bool, str]:
-    """克制频率，两种口子分开算。
-    ask：无未答问题、距上次≥4小时、当天<2个；chat：不看未答槽，隔2小时、当天<4句。"""
-    if kind == KIND_CHAT:
-        age = last_ask_age_hours(now, KIND_CHAT)
-        if age is not None and age < MIN_CHAT_GAP_HOURS:
-            return False, f"刚说过 {int(age * 60)} 分钟，先让他喘口气"
-        if today_count(now, KIND_CHAT) >= MAX_CHAT_PER_DAY:
-            return False, "今天已经念叨好几回了，收着点"
-        return True, ""
-    if pending():
+def last_dismiss_age_hours(by: str, now: datetime | None = None) -> float | None:
+    """最近一次被这样收起来是多久前：被拒和被晾都要记一阵，具体多久看意愿怎么用。"""
+    ages = [
+        age
+        for age in (
+            _age_hours(row.get("dismissed_ts") or "", now)
+            for row in load()
+            if row.get("dismissed_by") == by
+        )
+        if age is not None
+    ]
+    return min(ages) if ages else None
+
+
+def _fade(age: float | None, hours: float, penalty: float) -> float:
+    """越近扣得越重，过了这段自己散尽——是记在心里，不是罚站。"""
+    if age is None or hours <= 0 or age >= hours:
+        return 0.0
+    return penalty * (1.0 - age / hours)
+
+
+def willingness(state: dict, kind: str = KIND_ASK, now: datetime | None = None) -> dict:
+    """她这会儿愿不愿意开口：好奇、信任、心气、吃饱往上抬；
+    疲惫、谨慎、饿、刚开过口、被拒过、被晾过往下压。两种口子只是分数线不同。"""
+    status = (state or {}).get("status") or {}
+    traits = (state or {}).get("personality") or {}
+
+    def pick(bucket, key, default):
+        try:
+            return float(bucket.get(key, default))
+        except (TypeError, ValueError):
+            return float(default)
+
+    chat = kind == KIND_CHAT
+    parts = {
+        "好奇": (pick(traits, "curiosity", 50) - 50) * 0.5,
+        "信任": (pick(state or {}, "trust", 50) - 50) * 0.2,
+        "心气": (pick(status, "focus", 60) - 50) * 0.25,
+        "饱腹": (pick(status, "satiety", 60) - 60) * 0.25,
+        "疲惫": -pick(status, "fatigue", 20) * 0.3,
+        "谨慎": -(pick(traits, "caution", 50) - 50) * 0.25,
+        "固执": (pick(traits, "stubbornness", 50) - 50) * 0.15,
+    }
+    recent = last_ask_age_hours(now, KIND_CHAT if chat else KIND_ASK)
+    parts["刚开过口"] = -_fade(
+        recent,
+        RECENT_CHAT_HOURS if chat else RECENT_ASK_HOURS,
+        RECENT_CHAT_PENALTY if chat else RECENT_ASK_PENALTY,
+    )
+    parts["被拒过"] = -_fade(last_dismiss_age_hours(DISMISSED_BY_KEEPER, now), REBUFF_HOURS, REBUFF_PENALTY)
+    parts["被晾过"] = -_fade(last_dismiss_age_hours(DISMISSED_BY_AUTO, now), IGNORED_HOURS, IGNORED_PENALTY)
+
+    score = max(0.0, min(100.0, WILLING_BASE + sum(parts.values())))
+    line = WILLING_CHAT_LINE if chat else WILLING_ASK_LINE
+    return {
+        "score": int(round(score)),
+        "line": line,
+        "willing": score >= line,
+        "parts": {key: round(value, 1) for key, value in parts.items()},
+    }
+
+
+def _willing_detail(view: dict) -> str:
+    # 想说清是哪儿压着她，别只回一句“不想说话”
+    worst = min(view["parts"].items(), key=lambda item: item[1])
+    return f"她这会儿没心气开口（{worst[0]}压着，意愿 {view['score']}/{view['line']}）"
+
+
+def can_ask(
+    state: dict | None = None,
+    now: datetime | None = None,
+    kind: str = KIND_ASK,
+) -> tuple[bool, str]:
+    """她这会儿愿不愿意开口：先看有没有挂着的未答（ask），再看意愿过不过线。
+    不再按钟点或日配额卡——话说多了、被拒过、被晾过，意愿自己就淡下去。"""
+    if kind != KIND_CHAT and pending():
         return False, "还有一个问题等你答，先不开新口"
-    age = last_ask_age_hours(now, KIND_ASK)
-    if age is not None and age < MIN_ASK_GAP_HOURS:
-        return False, f"才问过 {int(age * 60)} 分钟，等等再问"
-    if today_count(now, KIND_ASK) >= MAX_PER_DAY:
-        return False, "今天已经问过两轮了，明天再说"
-    return True, ""
+    if state is None:
+        from miluan.core import stats_rules
+
+        state = stats_rules.load_state()
+    view = willingness(state, kind, now)
+    if view["willing"]:
+        return True, ""
+    return False, _willing_detail(view)
 
 
 def ask(
@@ -463,8 +531,8 @@ def propose(state: dict, round_no: int = 0, dry_run: bool = False) -> dict:
     """门控已由调用方（step_question）查过；这里先看哪条口子开着，再让模型决定说什么。"""
     if dry_run:
         return {"asked": False, "detail": "dry-run 跳过开口"}
-    ask_ok, ask_reason = can_ask(kind=KIND_ASK)
-    chat_ok, chat_reason = can_ask(kind=KIND_CHAT)
+    ask_ok, ask_reason = can_ask(state, kind=KIND_ASK)
+    chat_ok, chat_reason = can_ask(state, kind=KIND_CHAT)
     if not ask_ok and not chat_ok:
         return {"asked": False, "detail": ask_reason or chat_reason}
     try:

@@ -155,9 +155,7 @@ def run(dry_run: bool = False) -> dict:
     if not text:
         return {"step": "followup", "detail": "她想接，但没说出来", "said": False}
 
-    # 记进对话记忆，下一次她记得自己说过；同时单独落一条，页面用它显示“她接着说”
-    chat_memory.append("assistant", text)
-
+    # 先落「她接着说」这条：它同时是“这一轮接过了”的凭证，落不下就别只往对话流塞半句
     record = {
         "ts": progress_store.now_iso(),
         "text": text,
@@ -173,9 +171,19 @@ def run(dry_run: bool = False) -> dict:
     except Exception:
         pass
 
-    paths.FOLLOWUPS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with paths.FOLLOWUPS_PATH.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    path = paths.FOLLOWUPS_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    previous = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+    try:
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        # 记进对话记忆，下一次她记得自己说过
+        chat_memory.append("assistant", text)
+    except Exception as exc:
+        # 对话没记成就把这条撤回去：不然卡片上有、对话里没有，下一轮还会再冒一遍
+        path.write_text(previous, encoding="utf-8")
+        log.warning("接话没记下来：%s", exc)
+        return {"step": "followup", "detail": f"接话没记下来：{exc}", "said": False}
 
     log.info("她接着说：%s", text)
     return {"step": "followup", "detail": f"接着说：{text}", "said": True, "raw": record}

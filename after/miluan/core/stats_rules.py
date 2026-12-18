@@ -113,10 +113,10 @@ RULES = {
     "feedback": {"personality": {"openness": 1, "curiosity": 1}},
     "reflect": {"personality": {"curiosity": 1, "caution": 1}},
     "curiosity": {"personality": {"curiosity": 1}},
-    # 她主动问养育人一个自己翻不到的问题：好奇 +1，和觅食搜索词解耦
-    "question_ask": {"personality": {"curiosity": 1}},
-    # 她只是想跟养育人说一句、听他怎么想（不等他答）：同样算好奇，但不进回答账本
-    "question_chat": {"personality": {"curiosity": 1}},
+    # 她主动问养育人一个自己翻不到的问题：好奇 +1；开口本身耗神，说一句也费点力气
+    "question_ask": {"status": {"fatigue": 1, "satiety": -1}, "personality": {"curiosity": 1}},
+    # 她只是想跟养育人说一句、听他怎么想（不等他答）：同样算好奇，也一样耗神
+    "question_chat": {"status": {"fatigue": 1, "satiety": -1}, "personality": {"curiosity": 1}},
     # 她问过答过也判读完了，养育人晾着几轮不接话也不表态：自动收起，开放 −1、更犹豫，信任另行 −1
     "question_ignored": {"personality": {"openness": -1, "caution": 2}},
     # 养育人明确说不想聊这条：她记着，人更固执，信任另行 −2

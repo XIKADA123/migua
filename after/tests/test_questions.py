@@ -74,30 +74,67 @@ class QuestionLedgerTests(_Base):
         self.assertFalse(ok)
         self.assertIn("等你答", reason)
 
-    def test_can_ask_gap_four_hours(self):
+    def test_willingness_follows_state_not_clock(self):
+        # 心气足、吃得饱、好奇高：十分钟前刚开过口也照样愿意开口——没有时间窗
         now = datetime(2026, 12, 12, 12, 0, 0).astimezone()
-        # 2 小时前问过 → 还不能再问
-        self._seed([{"id": "q1", "question": "x", "status": "read",
-                     "ts": (now - timedelta(hours=2)).isoformat()}])
-        ok, _ = questions.can_ask(now)
-        self.assertFalse(ok)
-        # 5 小时前 → 可以
-        self._seed([{"id": "q1", "question": "x", "status": "read",
-                     "ts": (now - timedelta(hours=5)).isoformat()}])
-        ok, reason = questions.can_ask(now)
+        self._seed([
+            {"id": "q1", "question": "x", "status": "read",
+             "ts": (now - timedelta(minutes=10)).isoformat()}
+        ])
+        state = {
+            "status": {"satiety": 70, "fatigue": 10, "focus": 80},
+            "personality": {"curiosity": 85, "caution": 40, "openness": 50, "stubbornness": 50},
+            "trust": 70,
+        }
+        view = questions.willingness(state, now=now)
+        self.assertGreaterEqual(view["score"], view["line"])
+        ok, reason = questions.can_ask(state, now)
         self.assertTrue(ok, reason)
 
-    def test_can_ask_daily_limit(self):
+    def test_willingness_drops_when_tired_and_hungry(self):
         now = datetime(2026, 12, 12, 12, 0, 0).astimezone()
-        ts = (now - timedelta(hours=5)).isoformat()  # 够早，先过 4 小时间隔，再撞当天上限
-        self._seed([
-            {"id": "q1", "question": "x", "status": "read", "ts": ts},
-            {"id": "q2", "question": "y", "status": "read", "ts": ts},
-        ])
-        ok, reason = questions.can_ask(now)
+        state = {
+            "status": {"satiety": 0, "fatigue": 60, "focus": 20},
+            "personality": {"curiosity": 50, "caution": 60, "openness": 50, "stubbornness": 50},
+            "trust": 50,
+        }
+        ok, reason = questions.can_ask(state, now)
         self.assertFalse(ok)
-        self.assertIn("今天", reason)
-        self.assertEqual(questions.today_count(now), 2)
+        self.assertIn("没心气", reason)
+
+    def test_rebuff_pulls_willingness_down_then_fades(self):
+        # 被拒是记住了一阵，不是永久记仇：越近越沉，两天后自己淡掉
+        now = datetime(2026, 12, 12, 12, 0, 0).astimezone()
+        state = {
+            "status": {"satiety": 70, "fatigue": 10, "focus": 80},
+            "personality": {"curiosity": 70, "caution": 40, "openness": 50, "stubbornness": 50},
+            "trust": 60,
+        }
+        self._seed([{
+            "id": "q1", "question": "x", "status": "dismissed",
+            "dismissed_by": questions.DISMISSED_BY_KEEPER,
+            "dismissed_ts": (now - timedelta(hours=1)).isoformat(),
+        }])
+        ok, reason = questions.can_ask(state, now)
+        self.assertFalse(ok)
+        self.assertIn("被拒过", reason)
+        self._seed([{
+            "id": "q1", "question": "x", "status": "dismissed",
+            "dismissed_by": questions.DISMISSED_BY_KEEPER,
+            "dismissed_ts": (now - timedelta(days=3)).isoformat(),
+        }])
+        self.assertTrue(questions.can_ask(state, now)[0])
+
+    def test_chat_door_opens_below_ask_line(self):
+        # 有点累、好奇也一般：顺口说一句还行，正经发问还不够心气
+        now = datetime(2026, 12, 12, 12, 0, 0).astimezone()
+        state = {
+            "status": {"satiety": 60, "fatigue": 40, "focus": 60},
+            "personality": {"curiosity": 50, "caution": 50, "openness": 50, "stubbornness": 50},
+            "trust": 50,
+        }
+        self.assertTrue(questions.can_ask(state, now, kind=questions.KIND_CHAT)[0])
+        self.assertFalse(questions.can_ask(state, now, kind=questions.KIND_ASK)[0])
 
     def test_ask_chat_kind_not_waiting_for_answer(self):
         # 闲聊只是她说一句：不进等待队列，也不算「她在问你」
@@ -226,7 +263,7 @@ class QuestionStepTests(_Base):
         self.assertEqual(said, [("assistant", "今天风真大")])
         event = stats_rules.read_events()[-1]
         self.assertEqual(event["kind"], "question_chat")
-        self.assertEqual(event["deltas"], {"curiosity": 1})
+        self.assertEqual(event["deltas"], {"fatigue": 1, "satiety": -1, "curiosity": 1})
 
     def test_step_question_waits_when_sleeping(self):
         stats_rules.STATE_PATH.write_text(

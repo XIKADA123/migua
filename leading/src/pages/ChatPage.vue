@@ -408,9 +408,9 @@ function onEnter(event) {
 }
 
 function settleInitiative() {
-  // 只有你真的接了她抛的话题（pendingTopic 挂上了）才算回过这条；
-  // 答问题、随便聊一句，都不该把她想聊的话题一起抹掉
-  if (initiativeOpen.value && pendingTopic.value) {
+  // 你只要开口回了一句，就算接过了她留在「现在」的那句话：她不必再等这条被看见；
+  // 挂上的话题仍是这一句用掉的，清掉它别把她的线留到下一句
+  if (initiativeOpen.value) {
     initiativeState.value = markInitiativeAnswered(initiative.value.ts);
   }
   pendingTopic.value = "";
@@ -601,7 +601,7 @@ async function submitFeed() {
     feedNote.value = "";
     feedOpen.value = false;
     notice.value = `放进她篮子了：《${title}》。她醒着、饿了或好奇才会碰。`;
-    await refreshHistory();
+    await refreshHistory({ force: true });
     await refreshFeed();
   } catch (err) {
     const message = String(err?.message || "");
@@ -624,7 +624,7 @@ async function withdrawFeed(row) {
     await api.removeFeed(row.id);
     notice.value = `从篮子里拿回来了：《${row.title || row.url}》。`;
     // 撤回连对话流里那句“投喂：…”一起收走，不然它还挂在那儿像她没回
-    await refreshHistory();
+    await refreshHistory({ force: true });
   } catch (err) {
     error.value = `没撤回来：${err.message}`;
   } finally {
@@ -873,23 +873,34 @@ async function send() {
   }
 }
 
-async function refreshHistory() {
+async function refreshHistory({ force = false } = {}) {
   if (document.visibilityState !== "visible") return;
   if (live.value) return;
+  // 正翻着某一段的卡就不刷：整条命线一换，看着的那座峰也跟着没了
+  if (!force && (selectedId.value || inviteReply.value)) return;
   refreshFeed();
   try {
     const history = await api.chatHistory(0);
     const rows = Array.isArray(history?.messages) ? history.messages : [];
-    const oldLast = messages.value[messages.value.length - 1] || null;
-    const newLast = rows[rows.length - 1] || null;
-    if (
-      rows.length === messages.value.length
-      && oldLast?.ts === newLast?.ts
-      && oldLast?.content === newLast?.content
-    ) {
-      return;
+    if (!rows.length) return;
+    if (force) {
+      messages.value = rows;
+    } else {
+      // 只补后面的：前面那段对得上就接着长，不会因为一次轮询把整条扫痕重画
+      const known = messages.value;
+      let same = 0;
+      while (
+        same < known.length
+        && same < rows.length
+        && known[same].role === rows[same].role
+        && String(known[same].content || "") === String(rows[same].content || "")
+      ) {
+        same += 1;
+      }
+      if (same < known.length) messages.value = rows;
+      else if (rows.length > same) messages.value = [...known, ...rows.slice(same)];
     }
-    messages.value = rows;
+    const newLast = messages.value[messages.value.length - 1] || null;
     if (newLast?.role === "assistant") awaiting.value = false;
   } catch (err) {
   }
