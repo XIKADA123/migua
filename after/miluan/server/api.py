@@ -514,6 +514,10 @@ def api_answer_withdraw(answer_id: str):
         # 撤回了就把对话流里那句也擦掉，别留个她没读过的虚影
         if record and str(record.get("answer") or ""):
             chat_memory.remove("user", str(record["answer"]))
+        # 撤回后那道题退回「等你答」：不然页面一直挂着“等她读”，她其实永远读不到
+        qid = str((record or {}).get("question_id") or "")
+        if qid:
+            questions.mark(qid, questions.STATUS_ASKING, answer_id=None, answered_ts=None)
         return jsonify(result)
     return jsonify(result), 409 if "读过了" in str(result.get("error")) else 404
 
