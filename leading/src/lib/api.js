@@ -45,6 +45,11 @@ export const api = {
   chatHistory: (limit = 40) => request(`/api/chat/history?limit=${limit}`),
   chatVisits: (limit = 100) => request(`/api/chat/visits?limit=${limit}`),
   chatFollowups: (limit = 20) => request(`/api/chat/followups?limit=${limit}`),
+  chatTitles: (items) =>
+    request("/api/chat/titles", {
+      method: "POST",
+      body: JSON.stringify({ items }),
+    }),
   dismissChat: (kind, ts) =>
     request("/api/chat/dismiss", {
       method: "POST",

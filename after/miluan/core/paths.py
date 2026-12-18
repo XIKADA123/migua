@@ -49,6 +49,8 @@ FEEDS_PATH = LEDGER_DIR / "feeds.json"
 ANSWERS_PATH = LEDGER_DIR / "answers.json"
 # 她主动问养育人的问题：和觅食搜索词解耦，asking→answered→read
 QUESTIONS_PATH = LEDGER_DIR / "questions.json"
+# 话题标题：她自己给每段往来起的名字，按段落的 key 与原文指纹缓存，不重复问
+TOPIC_TITLES_PATH = LEDGER_DIR / "topic_titles.json"
 
 LOG_PATH = LOGS_DIR / "miluan.log"
 MEMORY_PATH = RUNTIME / "miluan_memory.json"

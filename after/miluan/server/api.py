@@ -26,6 +26,7 @@ from miluan.knowledge import knock
 from miluan.knowledge import looks
 from miluan.knowledge import keeper_notes
 from miluan.knowledge import invite
+from miluan.knowledge import topic_title
 from miluan.harvest import curiosity
 from miluan.harvest import queue_recover
 from miluan.harvest import queue_store
@@ -324,6 +325,16 @@ def api_chat_dismiss():
     if not result.get("ok"):
         return jsonify({"error": result.get("error") or "没记下来"}), 400
     return jsonify(result)
+
+
+@app.post("/api/chat/titles")
+def api_chat_titles():
+    """话题名让她自己读出来：只给还没名字的几段，起过的按原文缓存，不重复问。"""
+    body = request.get_json(silent=True) or {}
+    items = body.get("items") or []
+    if not isinstance(items, list):
+        return jsonify({"error": "items 应是列表"}), 400
+    return jsonify({"titles": topic_title.resolve(items)})
 
 
 @app.get("/api/chat/looks")

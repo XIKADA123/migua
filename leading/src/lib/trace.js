@@ -4,14 +4,6 @@ import { isCurrent, judgeLife } from "./traceLife";
 export const TRACE_BASE = 210;
 export const TRACE_MARGIN = 42;
 
-export function normalize(value) {
-  return String(value ?? "")
-    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
-    .replace(/\u3000/g, " ")
-    .toLowerCase()
-    .replace(/[\s\p{P}\p{S}]/gu, "");
-}
-
 function unique(list) {
   const seen = new Set();
   const out = [];
@@ -146,188 +138,105 @@ export function mapW(durMin) {
   return Math.min(80, Math.max(30, width));
 }
 
-// 话题：连续几轮说同一件事就并成一个话题；隔 TOPIC_WINDOW（10 分钟）以上，文字再像也算新话题
+// 话题：同一段里反复出现的词，才说明这几轮在说同一件事；满篇都有的词被 idf 压到 0，不用再列虚词表
 const TOPIC_WINDOW = 10 * 60000;
+// 相似度门槛：两段话共用的“专属词”占多少，不是一个词一个词点名
+const TOPIC_SIMILARITY = 0.18;
 
-function bigrams(text) {
-  const set = new Set();
-  for (let i = 0; i + 2 <= text.length; i += 1) set.add(text.slice(i, i + 2));
-  return set;
-}
-
-function asksBack(turn) {
-  const reply = String(turn.reply || "").trim();
-  if (!reply) return false;
-  return /[？?]/.test(reply) || /(吗|呢|么)[。！!…]*$/.test(reply);
-}
-
-function sameTopic(prev, turn) {
-  if (!prev) return false;
-  const b = normalize(turn.userText);
-  if (!b) return false;
-  // 她自己先开口的那轮没有 user 文本（她在对话页抛的话、问的话）：下一句就是回她，隔多久都算同一个来回
-  if (!prev.userText) return true;
-  if (turn.start - prev.end > TOPIC_WINDOW) return false;
-  const a = normalize(prev.userText || prev.reply);
-  if (!a) return false;
-
-  const mine = bigrams(b);
-  const theirs = bigrams(a);
-  let shared = 0;
-  for (const gram of mine) if (theirs.has(gram)) shared += 1;
-  const union = mine.size + theirs.size - shared;
-
-  if (mine.size >= 2 && union > 0 && shared / union >= 0.2) return true;
-  if (shared >= 2) return true;
-  if (shared >= 1 && Math.min(a.length, b.length) <= 8) return true;
-  if (asksBack(prev)) return true;
-  if (b.length <= 4) return true;
-  return false;
-}
-
-// 话题标题：分词后挑重复出现的实词拼成「鸟鸣 · 凤凰」，不调模型，同一段对话每次标题都一样
-// 这张表只挡“本身没信息量”的字眼；有实义的词该上标题就上，能穷举的穷举，穷举不完的交给下面的规则
-const TITLE_STOP = new Set([
-  // 助词、语气词、叹词
-  "的", "地", "得", "了", "着", "过", "吗", "呢", "吧", "啊", "呀", "嘛", "么", "哈", "啦", "哦", "噢", "唉", "哎", "喂",
-  // 代词
-  "我", "你", "她", "他", "它", "咱", "咱们", "我们", "你们", "他们", "她们", "它们", "大家", "自己", "别人",
-  "这", "那", "这个", "那个", "这些", "那些", "这样", "那样", "这种", "那种", "这里", "那里", "这儿", "那儿", "这边", "那边",
-  "什么", "怎么", "怎样", "怎么样", "为什么", "怎么办", "哪", "哪个", "哪里", "哪儿", "谁", "多少", "几个", "多久", "多大",
-  // 副词、连词、介词
-  "就", "都", "也", "还", "又", "很", "太", "更", "最", "再", "才", "只", "光", "刚", "总", "老", "挺", "蛮",
-  "已经", "曾经", "正在", "一直", "马上", "立刻", "常常", "偶尔", "总是", "反正", "大概", "好像", "似乎",
-  "被", "把", "给", "和", "与", "跟", "及", "而", "在", "于", "对", "向", "从", "往", "为",
-  "因为", "所以", "但是", "可是", "不过", "然后", "而且", "并且", "如果", "要是", "虽然", "即使", "只要",
-  "除了", "关于", "或者", "还是", "就是", "不是", "其实", "只是", "还有", "总之", "毕竟", "于是", "因此",
-  "不然", "否则", "例如", "比如", "之类", "那就", "那么", "这么", "的话", "这不", "要不",
-  // 判断、存在、否定、能愿
-  "是", "有", "没", "没有", "不", "不要", "别", "不会", "不能", "不行", "不用", "不必", "未必", "需要",
-  "可能", "应该", "可以", "能够", "愿意", "必须",
-  // 数量、时间、程度这类虚指
-  "一个", "一下", "一点", "一些", "一样", "一起", "一半", "一点",
-  "现在", "时候", "当时", "刚才", "以后", "之前", "之后", "今天", "明天", "昨天", "最近", "有时",
-  "非常", "特别", "十分", "有点", "有些", "比较", "更加", "稍微", "几乎", "差不多",
-  // 空口话：说了也指不出什么
-  "觉得", "感觉", "知道", "认为", "表示", "告诉", "看看", "看到", "看见", "听到", "想到",
-  "问题", "东西", "事情", "情况", "方面", "样子", "类似", "传说", "真的", "确实", "当然",
-  "清楚", "明白", "干嘛", "忘了", "闲着", "你在", "你看", "哎呀",
-  "溜达", "逛逛", "起来", "下去", "上来", "出来", "回来",
-]);
-
-// 列表外的还有一类：词尾挂着助词/语气的（说得、看了、想吧），按规则挡，不必一个个列进来
-const TITLE_TAIL = /[了着过的吧呢吗啊呀嘛么哈啦哦噢唉哎]$/;
-// 能当标题的词放宽到两到六个字，凑不满就少拼一个，宁短不长
-const TITLE_MIN_WORD = 2;
-const TITLE_MAX_WORD = 6;
-const TITLE_MAX_WORDS = 3;
-const TITLE_MAX_CHARS = 14;
-// 她亲口那句能直接当标题的上限；字面回落时最多取几个字
-const HER_LINE_MAX = 18;
-const TITLE_FALLBACK_CHARS = 12;
-
-function usableWord(word) {
-  if (word.length < TITLE_MIN_WORD || word.length > TITLE_MAX_WORD) return false;
-  if (TITLE_STOP.has(word) || TITLE_TAIL.test(word)) return false;
-  return /^[\u4e00-\u9fa5]+$/.test(word);
-}
-
-// 分词只有一套：能用 Intl.Segmenter 就用，退化成两字滑窗也只是兜底
-function segments(text) {
+// 分词只做一件事：把中文切成词，剩下的判断全交给语料本身
+function wordsOf(text) {
   const body = String(text || "");
   const segmenter =
     typeof Intl !== "undefined" && Intl.Segmenter
       ? new Intl.Segmenter("zh", { granularity: "word" })
       : null;
-  if (!segmenter) {
-    const out = [];
-    for (let i = 0; i + 2 <= body.length; i += 1) out.push(body.slice(i, i + 2));
-    return out;
-  }
-  return [...segmenter.segment(body)].filter((part) => part.isWordLike).map((part) => part.segment);
+  const parts = segmenter
+    ? [...segmenter.segment(body)].filter((item) => item.isWordLike).map((item) => item.segment)
+    : (() => {
+        const out = [];
+        for (let i = 0; i + 2 <= body.length; i += 1) out.push(body.slice(i, i + 2));
+        return out;
+      })();
+  return parts.map((word) => word.trim()).filter((word) => /^[\u4e00-\u9fa5]+$/.test(word));
 }
 
-function titleWords(texts) {
+// 一轮自己的词频：你说的话算两份，她说的算一份
+function turnWords(turn) {
   const counts = new Map();
-  const firstAt = new Map();
-  let order = 0;
-
-  for (const item of texts) {
-    for (const raw of segments(item.text)) {
-      const word = raw.trim();
-      if (!usableWord(word)) continue;
-      counts.set(word, (counts.get(word) || 0) + item.weight);
-      if (!firstAt.has(word)) firstAt.set(word, order);
-      order += 1;
-    }
-  }
-
-  const ranked = [...counts.entries()]
-    .filter(([, count]) => count >= 2)
-    .sort(
-      (a, b) =>
-        b[1] - a[1] ||
-        b[0].length - a[0].length ||
-        firstAt.get(a[0]) - firstAt.get(b[0]),
-    );
-
-  const picked = [];
-  for (const [word] of ranked) {
-    if (picked.length >= TITLE_MAX_WORDS) break;
-    if (picked.some((item) => [...item].some((ch) => word.includes(ch)))) continue;
-    const next = [...picked, word].join(" · ");
-    if (picked.length && [...next].length > TITLE_MAX_CHARS) break;
-    picked.push(word);
-  }
-  return picked;
+  const bump = (text, weight) => {
+    for (const word of wordsOf(text)) counts.set(word, (counts.get(word) || 0) + weight);
+  };
+  bump(turn.userText, 2);
+  bump(turn.reply, 1);
+  return counts;
 }
 
-// 一句里最像“这段在说什么”的那截：先剥掉开头的口头话，再取最长的一个实词，实在没有才砍字
-function strongestPhrase(text) {
-  let body = String(text || "")
-    .split(/[。！？!?\n]/)[0]
-    .replace(/[\s\p{P}\p{S}]/gu, "");
-  const lead = /^(?:行吧|好吧|对啊|是吧|那么|所以|然后|不过|可是|但是|还有|就是|那|你|我|她|他|它|这|嗯|哦|啊|哎)/;
-  for (let round = 0; round < 6; round += 1) {
-    const next = body.replace(lead, "");
-    if (next === body) break;
-    body = next;
-  }
-  let best = "";
-  for (const raw of segments(body)) {
-    const word = raw.trim();
-    if (!usableWord(word)) continue;
-    if (word.length > best.length) best = word;
-  }
-  if ([...best].length >= 2) return best;
-  const head = [...body].slice(0, TITLE_FALLBACK_CHARS).join("");
-  return [...head].length >= 4 ? head : "";
+function mergeWords(target, source) {
+  for (const [word, count] of source) target.set(word, (target.get(word) || 0) + count);
+  return target;
 }
 
-function titleOf(topic) {
-  const texts = [];
-  for (const turn of topic.turns) {
-    if (turn.userText) texts.push({ text: turn.userText, weight: 2 });
-    if (turn.reply) texts.push({ text: turn.reply, weight: 1 });
+// 有多少轮里出现过这个词：满篇都出现的词 idf 趋零，自己就沉下去了
+function documentFreq(turns) {
+  const df = new Map();
+  for (const turn of turns) {
+    for (const word of turnWords(turn).keys()) df.set(word, (df.get(word) || 0) + 1);
   }
-  const words = titleWords(texts);
-  const name = words.join(" · ");
-  if ([...name].length >= 6) return name;
-  // 没有重复出现的词就退一步：从话里挑最像实词的一段，而不是硬砍前十个字
+  return df;
+}
+
+function wordWeight(word, tf, df, total) {
+  const seen = df.get(word) || 0;
+  const idf = Math.log((total + 1) / (seen + 0.5));
+  return tf * Math.max(0, idf);
+}
+
+// 两段话像不像：只看各自的“专属词”叠不叠得上，共用越多越像
+function alike(a, b, df, total) {
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  for (const [word, tf] of a) {
+    const weight = wordWeight(word, tf, df, total);
+    na += weight * weight;
+    if (b.has(word)) dot += weight * wordWeight(word, b.get(word), df, total);
+  }
+  for (const [word, tf] of b) {
+    const weight = wordWeight(word, tf, df, total);
+    nb += weight * weight;
+  }
+  if (!na || !nb) return 0;
+  return dot / Math.sqrt(na * nb);
+}
+
+// 标题：这段到底在聊什么，只有她自己读得出来，所以名字让模型起（见后端 topic_title）。
+// 这里只留两个不装聪明的退路：她亲口那句、她原话的开头
+const HER_LINE_MAX = 18;
+const FALLBACK_TITLE_CHARS = 12;
+
+function fallbackTitle(topic) {
   const said = topic.turns.find((turn) => turn.userText)?.userText || topic.turns[0]?.reply || "";
-  return strongestPhrase(said) || name || "没起名的一段";
+  const head = String(said).split(/[。！？!?\n]/)[0].trim();
+  return [...head].slice(0, FALLBACK_TITLE_CHARS).join("") || "没起名的一段";
 }
 
-export function buildTopics(turns) {
+export function buildTopics(turns, titles = {}) {
+  // 全部轮次先过一遍，才知道哪些词是这几轮特有的、哪些满篇都是
+  const df = documentFreq(turns);
+  const total = Math.max(1, turns.length);
   const topics = [];
   let current = null;
 
   for (const turn of turns) {
-    const text = normalize(turn.userText);
-    const prevTurn = current ? current.turns[current.turns.length - 1] : null;
-    // 我按「接上一次」发的话带着话题名：那就是明说要接着聊，隔多久都并回这一段
+    const stats = turnWords(turn);
     const picked = String(turn.topic || "").trim();
-    const merge = Boolean(current && (picked || sameTopic(prevTurn, turn)));
+    // 她先开口、你还没回：下一句就是回她，隔多久都算同一个来回
+    const opening = Boolean(current && !current.turns.some((item) => item.userText));
+    const inWindow = Boolean(current && turn.start - current.end <= TOPIC_WINDOW);
+    const merge = Boolean(
+      current &&
+        (picked || opening || (inWindow && alike(stats, current.words, df, total) >= TOPIC_SIMILARITY)),
+    );
 
     if (!merge) {
       current = {
@@ -337,7 +246,7 @@ export function buildTopics(turns) {
         end: turn.end,
         startTs: turn.startTs,
         endTs: turn.endTs,
-        lastText: "",
+        words: new Map(),
         lastUser: "",
         lastReply: "",
         selfTalk: turn.selfTalk,
@@ -349,9 +258,9 @@ export function buildTopics(turns) {
     current.turns.push(turn);
     // 我明确接了她哪个话题：这一段就用她的说法当标题
     if (turn.topic) current.picked = turn.topic;
+    mergeWords(current.words, stats);
     current.end = turn.end;
     current.endTs = turn.endTs;
-    if (text) current.lastText = text;
     if (turn.userText) current.lastUser = turn.userText.trim();
     if (turn.reply) current.lastReply = turn.reply.trim();
   }
@@ -359,8 +268,27 @@ export function buildTopics(turns) {
   for (const topic of topics) {
     topic.count = topic.turns.length;
     topic.durMin = Math.max(1, Math.round((topic.end - topic.start) / 60000));
-    // 标题只认她的原话或你选中的那句；两样都没有，才用字面挑词垫底
-    topic.title = topic.picked || herLine(topic) || titleOf(topic);
+    // 这段话原文：模型还没起名时拿它去问，问回来的名字按段落缓存
+    topic.digest = topic.turns
+      .map((turn) => [turn.userText, turn.reply].filter(Boolean).join("\n"))
+      .join("\n")
+      .slice(0, 1000);
+    // 名字的来路：你选的 > 她亲口那句 > 她起的 > 原文开头
+    const said = herLine(topic);
+    const named = String(titles?.[topic.key] || "").trim();
+    if (topic.picked) {
+      topic.title = topic.picked;
+      topic.titleFrom = "picked";
+    } else if (said) {
+      topic.title = said;
+      topic.titleFrom = "her";
+    } else if (named) {
+      topic.title = named;
+      topic.titleFrom = "model";
+    } else {
+      topic.title = fallbackTitle(topic);
+      topic.titleFrom = "fallback";
+    }
   }
 
   return topics;
@@ -445,7 +373,7 @@ function resolveCollisions(list, width) {
   return kept;
 }
 
-export function layoutTrace(turns, actions, width, now, view) {
+export function layoutTrace(turns, actions, width, now, view, titles = {}) {
   const safeWidth = Math.max(320, Number(width) || 1280);
   const moment = Number(now) || Date.now();
   const rangeMax = moment;
@@ -460,7 +388,7 @@ export function layoutTrace(turns, actions, width, now, view) {
     v1 = v0 + span;
   }
 
-  const topics = buildTopics(turns);
+  const topics = buildTopics(turns, titles);
   const lastTopic = topics[topics.length - 1] || null;
   const past = [];
   let current = null;
