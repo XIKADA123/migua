@@ -72,6 +72,10 @@ export const STEP_LABELS = {
   backlog: "待编",
   visit: "回看",
   sleep: "睡",
+  sweep: "收旧问题",
+  followup: "接话",
+  invite: "叫她留话",
+  rest: "歇着",
   events_append: "写事件",
   report_build: "写日报",
 };
