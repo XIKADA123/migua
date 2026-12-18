@@ -69,45 +69,8 @@ GROUND_RULE = (
     "不编造具体数字、新闻和事实，但不需要为此道歉或声明。"
 )
 
-INTENT = {
-    "why": "他问的是为什么。说原因；你记的东西里没有原因，就说不知道，别改去解释这个词是什么。",
-    "doing": "他在问你最近在做什么。照【你最近做过的事】和【你此刻和手头的事】说，别补没做过的；别用参考句里的内容。",
-    "state": "他在问你的状态或能力。按此刻三围、人格和真正做得动的量说，别装得很好，也别主动报一堆数字。",
-    "recall": "他在问旧话或留下的痕迹。只认【旧话与留痕】里确实有的话；没有就说记不清，别编。",
-    "opinion": "他要你的看法。挑一个具体的地方说，好在哪、哪看不下去，别说“挺有意思”。",
-    "what": "他在问一个东西。说你记过的那部分，一两句；没记过就说没细看过，别背定义。",
-    "talk": "接住他这句，别自己换话题。",
-    "pivot": "他要放下刚才那件事、换话题。别再把旧话题端回来，也别重复原话或解释自己为什么不知道；顺着他的话应一句，或者问他想聊什么。",
-}
-
-# 他明确说“算了/聊别的”时，不能还按指定回复把旧话题捡回来
-PIVOT_RE = re.compile(r"算了|聊别的|聊点别的|换个话题|换一个|不说这个|不聊这个|别聊这个|跳过|不想聊")
-
-# 这些词撑不起检索，只有它们时得把上一句一起拿去查
-VAGUE_WORDS = {
-    "了解", "知道", "意思", "什么", "怎么", "为什么", "啥", "说说", "讲讲",
-    "然后", "还有", "是不是", "到底", "东西", "这个", "那个",
-}
-
-
-def question_kind(question: str) -> str:
-    q = str(question or "").strip()
-    if PIVOT_RE.search(q):
-        return "pivot"
-    if re.search(r"累不累|饿不饿|状态|三围|性格|心情|做得动|读得动|编得动|为什么.*(?:累|饿)", q):
-        return "state"
-    if re.search(r"为什么|为啥|怎么会|原因", q):
-        return "why"
-    if re.search(r"干嘛|干什么|做什么|忙什么|最近|这两天|在忙", q):
-        return "doing"
-    if re.search(r"以前|之前|上次|旧话|留痕|回看|批注|留言|记得|说过|我叫什么|你刚", q):
-        return "recall"
-    if re.search(r"怎么样|觉得|感觉|有意思|有用|好不好|厉害", q):
-        return "opinion"
-    if re.search(r"是什么|啥|什么意思|介绍一下|讲讲|了解", q):
-        return "what"
-    return "talk"
-
+# 他这句到底在问什么，交给她自己读：这里只给一条「掂量着接」的底线，不再用正则把话分类
+PIVOT_HINT = "他要是把刚才那件事放下了，你就跟着放下，别把旧话端回来。"
 
 def body_state() -> dict:
     # 三围和人格直接翻成说话方式与字数上限，qa.tidy_reply 用这里返回的 limit 截句
@@ -288,33 +251,36 @@ def current_note() -> str:
 
 
 RECALL_RE = re.compile(r"以前|之前|上次|旧话|留痕|回看|批注|留言|记得|说过|我叫什么|你刚|那句|那段")
-RECALL_STOP = {"以前", "之前", "上次", "记得", "说过", "那句", "那段", "东西", "什么", "名字"}
 
 
 def _terms(text: str) -> set[str]:
-    return {
-        word.strip().lower()
-        for word in jieba.cut(str(text or ""))
-        if len(word.strip()) >= 2 and word.strip() not in VAGUE_WORDS | RECALL_STOP
-    }
+    """挑能在旧话里真找得着的词：一次没出现过的拉不回什么，过半旧话里都有的什么都能对上，两头都按语料挡。"""
+    lines = [str(row.get("content") or "").lower() for row in chat_memory.read_all()]
+    total = max(1, len(lines))
+    terms = set()
+    for word in jieba.cut(str(text or "")):
+        word = word.strip().lower()
+        if len(word) < 2 or word in terms:
+            continue
+        seen = sum(1 for line in lines if word in line)
+        if 0 < seen <= max(2, total * 0.5):
+            terms.add(word)
+    return terms
 
 
 def chat_recall_note(question: str, reply_to: str = "") -> str:
-    if not RECALL_RE.search(question) and not reply_to:
-        return ""
     terms = _terms(question + " " + reply_to)
+    if not terms:
+        return ""
     recent = {str(row.get("content") or "") for row in chat_memory.context()}
     found = []
     rows = chat_memory.read_all()
-    if terms:
-        for row in rows:
-            content = str(row.get("content") or "")
-            if content in recent:
-                continue
-            if any(term in content.lower() for term in terms):
-                found.append(row)
-    if not found and re.search(r"你刚|那句|接着说|留言", question):
-        found = [row for row in reversed(rows) if row.get("role") == "assistant"][:1]
+    for row in rows:
+        content = str(row.get("content") or "")
+        if content in recent:
+            continue
+        if any(term in content.lower() for term in terms):
+            found.append(row)
     lines = [
         f"{_clip(row.get('ts'), 25)}，{'他' if row.get('role') == 'user' else '你'}：{_clip(row.get('content'), 140)}"
         for row in found[-4:]
@@ -450,8 +416,6 @@ def build(
     topic: str = "",
     reply_to: str = "",
 ) -> list[dict]:
-    kind = question_kind(question)
-    pivot = kind == "pivot"
     facts = "\n".join(f"- 《{page_title(page)}》：{page_gist(page)}" for page in pages)
     blocks = ["【你记着的】\n" + (facts or "（这一问没有对得上的）")]
 
@@ -462,14 +426,12 @@ def build(
     doing = doing_note()
     if doing:
         blocks.append("【你最近做过的事】\n" + doing)
-    elif kind == "doing":
-        blocks.append("【你最近做过的事】\n最近没翻开什么，光在睡。")
 
-    interest = interest_note(question, pages, "" if pivot else " ".join([topic, reply_to]))
+    interest = interest_note(question, pages, " ".join([topic, reply_to]))
     if interest:
         blocks.append("【你最近在琢磨的】（还没弄明白，别下结论）\n" + interest)
 
-    recall = chat_recall_note(question, "" if pivot else reply_to)
+    recall = chat_recall_note(question, reply_to)
     if recall:
         blocks.append("【旧话】\n" + recall)
     traces = trace_note(question)
@@ -481,24 +443,27 @@ def build(
 
     system = "\n\n".join([PERSONA, STYLE_SAMPLES, body_state()["prompt"], GROUND_RULE] + blocks)
 
-    how = INTENT[kind]
-    if reply_to and not pivot:
+    # 他这句到底在问什么，不在这层猜：把处境摆给她，让她自己掂量着接
+    how = (
+        "先掂量他这句到底在问什么，再照着答：问原因就说原因，问你的状态就照此刻的样子说，"
+        "问你最近在干什么就照真做过的事说，翻旧话就只认旧话里确实有的，要看法就挑一处具体的说，"
+        "问一个东西就说你记过的那部分；一件都不挨着，就按平常接一句。别自己换话题。"
+    )
+    if reply_to:
         how += " 他在回【你先说】里的那句原话：先接住那句里的指代和问题，再回他，别当成一个全新的话题。"
+        how += PIVOT_HINT
     if topic:
         how += f" 他这句是在接你自己提过的「{topic}」，就着这件事说，别当没听见。"
     if not pages:
         if interest:
             how += " 这事你只在琢磨，还没弄懂：说还没弄明白，别替它补一句结论。"
-        elif kind in ("what", "why") and not (recall or traces) and not re.search(
-            r"你|我|今天|现在|最近|状态|累|饿|留痕|以前|之前", question
-        ):
-            how += " 这一问你记过的东西里没有，说你没细看过或不知道，别编。"
+        how += " 对得上的东西没有，就短说没细看过或不知道，别编。"
     how += " 别用“X是/就是……”的句式；答不上来也别绕开他这句。"
 
     messages = [{"role": "system", "content": system}]
     for item in history or []:
         messages.append({"role": item.get("role", "user"), "content": item["content"]})
-    reply_block = f"【你先说】\n{reply_to}\n\n" if reply_to and not pivot else ""
+    reply_block = f"【你先说】\n{reply_to}\n\n" if reply_to else ""
     messages.append(
         {"role": "user", "content": f"{reply_block}【他刚才说】\n{question}\n\n【怎么接】\n{how}"}
     )

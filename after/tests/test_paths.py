@@ -156,22 +156,18 @@ class PathTests(unittest.TestCase):
         self.assertEqual(asked.call_args.kwargs["reply_ts"], "2026-12-11T17:00:00+08:00")
 
     def test_6d_pivot_drops_reply_target(self):
-        # 他说“算了，聊别的”时，不能还按指定回复把被放下的话题端回来
+        # 他说“算了，聊别的”时：原话照旧摆给她，但同时明说该放下就放下，不再靠一张词表判 pivot
         from miluan.knowledge import voice
 
         original = "脑机接口技术发展，可以结合动物的光感机制研究。"
         question = "那还是算了，聊别的吧，这个我没太多了解"
 
-        self.assertEqual(voice.question_kind(question), "pivot")
-
         messages = voice.build(question, [], [], reply_to=original)
-        self.assertNotIn(original, messages[-1]["content"])
-        self.assertNotIn("先接住那句", messages[-1]["content"])
-        self.assertIn("换话题", messages[-1]["content"])
+        self.assertIn(original, messages[-1]["content"])
+        self.assertIn("放下", messages[-1]["content"])
 
-        with mock.patch.object(qa, "load_pages", return_value=[]) as load_pages:
+        with mock.patch.object(qa, "load_pages", return_value=[]):
             self.assertEqual(qa.pick_pages(question, reply_to=original), [])
-        load_pages.assert_not_called()
 
     def test_7_two_refusals_force_queue(self):
         calls = []

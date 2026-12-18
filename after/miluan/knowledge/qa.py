@@ -25,8 +25,6 @@ ANSWER_WAIT_SECONDS = 90
 
 EMPTY_QUESTION = "你还没开口呢，想聊什么？"
 
-STOPWORDS = {"什么", "怎么", "为什么", "如何", "可以", "我们", "这个", "那个", "一下", "请问"}
-
 # 检索：jieba 拆词命中 search_keywords，按 hits×confidence 排序取前三条；怎么开口交给 voice
 _MARK_RE = re.compile(r"^\s*(?:[-*•]|\d+[.、)])\s*", re.M)
 _TAIL_PHRASES = (
@@ -100,10 +98,11 @@ def load_pages() -> list[dict]:
 
 
 def query_words(question: str) -> list[str]:
+    # 拆词就只拆词：哪些词值得拿去查，交给页面自身的命中率去筛，不拿名单挡
     words = []
     for word in jieba.cut(question):
         word = word.strip().lower()
-        if len(word) >= 2 and word not in STOPWORDS and word not in words:
+        if len(word) >= 2 and word not in words:
             words.append(word)
     return words
 
@@ -144,18 +143,11 @@ def _context_query(question: str, topic: str, reply_to: str = "") -> str:
 
 
 def pick_pages(question: str, topic: str = "", reply_to: str = "") -> list[dict]:
-    # 问“最近在干嘛”时该说自己的经历，硬塞笔记只会跑题；没实词再把上文拼进检索
-    kind = voice.question_kind(question)
-    if kind == "doing":
+    # 只拿他真说到的东西去查：这句连一个词都拆不出来，就没必要翻旧页
+    words = query_words(question)
+    if not words:
         return []
-    # 他要换话题时，别拿被放下那件事的知识页和原话把话题捡回来
-    if kind == "pivot":
-        return []
-    words = [word for word in query_words(question) if word not in voice.VAGUE_WORDS]
-    if reply_to:
-        query = _context_query(question, topic, reply_to)
-    else:
-        query = question if words else _context_query(question, topic)
+    query = _context_query(question, topic, reply_to) if reply_to else question
     return rank_pages(load_pages(), query, min_confidence())
 
 
