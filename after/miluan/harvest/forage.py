@@ -12,19 +12,13 @@ from datetime import datetime
 import feedparser
 
 from miluan.core import paths
+from miluan.harvest import channels
 from miluan.harvest.score_result import read_jsonl
 
 BATCH_DIR = paths.BATCH_DIR
 MAX_BODY_BYTES = 2 * 1024 * 1024
 SUMMARY_LIMIT = 1200
 USER_AGENT = "MiluanBot/0.1 (+graduation project)"
-HN_SEARCH_URL = "https://hn.algolia.com/api/v1/search"
-# 维基按语言分流：原只有 zh 一个地址，中文 query 打到英文站基本空手
-WIKI_SEARCH_URLS = {
-    "zh": "https://zh.wikipedia.org/w/api.php",
-    "en": "https://en.wikipedia.org/w/api.php",
-}
-SO_SEARCH_URL = "https://www.so.com/s"
 DEFAULT_RESULTS_PER_QUERY = 4
 SEARCH_TIMEOUT_SECONDS = 8
 
@@ -52,20 +46,9 @@ def limit_for(diet: dict, depth: str) -> int:
     return int(diet["forage"][field])
 
 
-def read_sources(diet: dict) -> list[dict]:
-    raw = diet["forage"].get("sources") or []
-    sources = []
-    for item in raw:
-        if not isinstance(item, dict):
-            log.warning("抓取源不是键值结构，跳过：%r", item)
-            continue
-        url = str(item.get("url", "")).strip()
-        if not url.startswith(("http://", "https://")):
-            log.warning("抓取源地址不合法，跳过：%r", url)
-            continue
-        name = str(item.get("name") or url).strip()
-        sources.append({"name": name, "url": url})
-    return sources
+def read_sources() -> list[dict]:
+    """抓取源只从本地渠道文件来，仓库里不放具体源。"""
+    return channels.sources()
 
 
 def clean_text(raw: str) -> str:
@@ -130,10 +113,14 @@ def _attachment(interest: dict, title: str, link: str, summary: str, published: 
 
 
 def _hn_entries(interest: dict, timeout: int, fetched_at: str, limit: int) -> list[dict]:
+    url = channels.search("hn")
+    if not url:
+        log.info("没配 Hacker News 检索口，这一口跳过")
+        return []
     query = str(interest.get("query") or "").strip()
     params = urllib.parse.urlencode({"query": query, "tags": "story", "hitsPerPage": limit})
     try:
-        body = _fetch_body(f"{HN_SEARCH_URL}?{params}", timeout)
+        body = _fetch_body(f"{url}?{params}", timeout)
         data = json.loads(body.decode("utf-8", "replace"))
     except Exception as exc:
         log.warning("主动搜索 Hacker News「%s」失败：%s", query, exc)
@@ -154,8 +141,11 @@ def _hn_entries(interest: dict, timeout: int, fetched_at: str, limit: int) -> li
 
 
 def _wiki_entries(interest: dict, timeout: int, fetched_at: str, limit: int, lang: str = "zh") -> list[dict]:
+    url = channels.search(f"wiki_{lang}") or channels.search("wiki_zh")
+    if not url:
+        log.info("没配维基检索口，这一口跳过")
+        return []
     query = str(interest.get("query") or "").strip()
-    url = WIKI_SEARCH_URLS.get(lang) or WIKI_SEARCH_URLS["zh"]
     params = urllib.parse.urlencode(
         {"action": "query", "format": "json", "list": "search", "srsearch": query, "srlimit": limit}
     )
@@ -182,10 +172,14 @@ _SO_SUMMARY_RE = re.compile(r'<span[^>]*class="[^"]*res-list-summary[^"]*"[^>]*>
 
 
 def _so_entries(interest: dict, timeout: int, fetched_at: str, limit: int) -> list[dict]:
+    url = channels.search("so")
+    if not url:
+        log.info("没配网页检索口，这一口跳过")
+        return []
     query = str(interest.get("query") or "").strip()
     params = urllib.parse.urlencode({"q": query})
     try:
-        body = _fetch_body(f"{SO_SEARCH_URL}?{params}", timeout)
+        body = _fetch_body(f"{url}?{params}", timeout)
         page_text = body.decode("utf-8", "replace")
     except Exception as exc:
         log.warning("主动搜索 360「%s」失败：%s", query, exc)
@@ -254,9 +248,9 @@ def iter_entries(
 ) -> Iterator[dict]:
     limit = limit_for(diet, depth)
     timeout = int(diet["forage"]["request_timeout_seconds"])
-    sources = read_sources(diet)
+    sources = read_sources()
     if not sources and not interests:
-        log.warning("diet.yaml 没有可用抓取源")
+        log.warning("channels.local.yaml 没有可用的抓取源")
         return
 
     fetched_at = datetime.now().astimezone().isoformat(timespec="seconds")

@@ -17,7 +17,6 @@ DEFAULTS = {
         "medium_max_items": 20,
         "deep_max_items": 40,
         "request_timeout_seconds": 20,
-        "sources": [],
     },
     "filter": {
         "score_threshold": 6,

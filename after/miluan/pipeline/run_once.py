@@ -13,6 +13,7 @@ from miluan.core import capacity
 from miluan.core import door
 from miluan.llm import batch_api
 from miluan.core import config
+from miluan.harvest import channels
 from miluan.harvest import curiosity
 from miluan.harvest import filter
 from miluan.harvest import forage
@@ -84,7 +85,7 @@ def ensure_layout(dry_run: bool) -> list[str]:
 
 
 def step_read_diet(diet: dict, dry_run: bool, context: dict | None = None, round_no: int = 0) -> dict:
-    sources = diet["forage"]["sources"]
+    sources = channels.sources()
     mode = "dry-run" if dry_run else "实跑"
     log.info(
         "食谱：%s，空转回访 %s 分钟，抓取源 %d 个（%s）",
@@ -94,7 +95,7 @@ def step_read_diet(diet: dict, dry_run: bool, context: dict | None = None, round
         mode,
     )
     if not sources:
-        log.info("抓取源为空，检查 diet.yaml 的 forage.sources")
+        log.info("抓取源为空，照 channels.example.yaml 填一份 channels.local.yaml")
     return {"step": "read_diet", "detail": f"抓取源 {len(sources)} 个"}
 
 

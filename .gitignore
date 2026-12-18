@@ -19,6 +19,9 @@ logs/
 .env
 .env.*
 
+# 觅食渠道只留在本地：抓取源和检索口都不入库，模板见 channels.example.yaml
+channels.local.yaml
+
 # 编辑器和系统文件
 .vscode/
 .idea/

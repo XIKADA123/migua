@@ -12,6 +12,9 @@ wheels/
 # 凭据只留在本地
 .env
 
+# 觅食渠道只留本地：抓取源和检索口都不入库
+channels.local.yaml
+
 # 运行期数据（快照、日志、日报、知识库、中间件）
 runtime/
 

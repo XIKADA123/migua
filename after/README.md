@@ -1,6 +1,6 @@
 # 麋鸹后端（after）
 
-根目录只放 `diet.yaml`、依赖清单和运行期数据；能力实现全在 `miluan/` 包里。
+根目录只放 `diet.yaml`、本地渠道 `channels.local.yaml`、依赖清单和运行期数据；能力实现全在 `miluan/` 包里。
 
 ## 目录
 
@@ -13,7 +13,8 @@
 | `miluan/core/` | 基础设施：路径、配置、进度、属性规则、可行集、任务账本、活动簿 |
 | `miluan/llm/` | 模型接入：凭据池 `llm_pool`、`batch_api` |
 | `miluan/output/` | 产出：日报、导出、状态重建 |
-| `diet.yaml` | 食谱配置（源、阈值、抓取上限、读块上限、编译并发） |
+| `diet.yaml` | 食谱配置（阈值、抓取上限、读块上限、编译并发；抓取源不写在这） |
+| `channels.example.yaml` | 觅食渠道模板：抓取源与检索口，复制成 `channels.local.yaml` 再填自己的，后者不入库 |
 | `tests/` | unittest 用例，全部在临时目录跑 |
 | `runtime/state/` | 快照：`progress.json`、`state.json`、`tasks.json`、`current_round.json`、`batch_jobs.json`、`keys_state.json`、`milestones.json` |
 | `runtime/corpus/` | 正文按块落盘，跨轮续读 |

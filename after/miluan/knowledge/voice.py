@@ -392,7 +392,9 @@ def operations_note(question: str) -> str:
                 f"一次筛选：{_clip(job.get('status'), 20)}，通过 {int(job.get('kept') or 0)} 条，{_clip(job.get('submit_ts'), 25)}。"
             )
     if re.search(r"食谱|吃什么|来源|哪里学|从哪学|抓取源", question):
-        sources = config.load_diet().get("forage", {}).get("sources") or []
+        from miluan.harvest import channels
+
+        sources = channels.sources()
         names = "、".join(str(item.get("name") or item.get("url") or "") for item in sources if isinstance(item, dict))
         if names:
             lines.append("平时的食谱来源：" + _clip(names, 240))

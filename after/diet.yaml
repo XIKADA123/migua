@@ -16,14 +16,7 @@ forage:
   medium_max_items: 20
   deep_max_items: 40
   request_timeout_seconds: 20
-  # 只放 http/https；抓不到的源会在日志里留一条 warning，不影响其他源
-  sources:
-    - name: 少数派
-      url: https://sspai.com/feed
-    - name: 阮一峰的网络日志
-      url: https://www.ruanyifeng.com/blog/atom.xml
-    - name: Hacker News
-      url: https://hnrss.org/frontpage
+  # 抓取源和检索口不写在这里：它们在 channels.local.yaml（不进仓库），照 channels.example.yaml 填一份
 
 # 主动探索：先自己提问题，再用免费检索源补料
 curiosity:

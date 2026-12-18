@@ -388,6 +388,7 @@ class PathTests(unittest.TestCase):
 
     def test_21_operations_note_reads_report_and_diet(self):
         from miluan.knowledge import voice
+        from miluan.harvest import channels as voice_channels
 
         reports = self.tmp / "reports"
         reports.mkdir()
@@ -397,8 +398,8 @@ class PathTests(unittest.TestCase):
         }), encoding="utf-8")
         with mock.patch.object(voice.paths, "REPORTS_DIR", reports), \
              mock.patch.object(
-                 voice.config, "load_diet",
-                 return_value={"forage": {"sources": [{"name": "少数派"}, {"name": "阮一峰的网络日志"}]}},
+                 voice_channels, "sources",
+                 return_value=[{"name": "少数派"}, {"name": "阮一峰的网络日志"}],
              ):
             note = voice.operations_note("今天收获多少，平时吃什么")
         self.assertIn("完整跑了 18 轮", note)
