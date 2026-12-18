@@ -159,7 +159,8 @@ const sendTopic = computed(() =>
   pendingTopic.value || (topicMode.value === "continue" ? lastTopic.value : ""),
 );
 const topicLabel = computed(() => {
-  if (pendingTopic.value) return "已选择话题";
+  // 正在回答她的问题也算接上了话题：那道题自带 topic，不用再选
+  if (answerMode.value || pendingTopic.value) return "已选择话题";
   return topicMode.value === "continue" ? "接上一次" : "新话题";
 });
 // 半小时内进来默认接着上一次聊；过了就回到新话题
@@ -179,6 +180,8 @@ watch(
 );
 
 function cycleTopic() {
+  // 回答模式由那道题自带话题，按钮不再切换
+  if (answerMode.value) return;
   if (pendingTopic.value) {
     pendingTopic.value = "";
     topicMode.value = "new";
@@ -1295,8 +1298,8 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="trace-topic-mode-k"
-          :class="{ 'is-on': sendTopic }"
-          :title="pendingTopic ? `已接「${pendingTopic}」` : sendTopic ? `接「${sendTopic}」` : '开一个新话题'"
+          :class="{ 'is-on': sendTopic || answerMode }"
+          :title="answerMode ? '正在回答她，话题跟着那道题走' : pendingTopic ? `已接「${pendingTopic}」` : sendTopic ? `接「${sendTopic}」` : '开一个新话题'"
           @click="cycleTopic"
         >{{ topicLabel }}</button>
         <input
