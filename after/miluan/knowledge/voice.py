@@ -483,7 +483,7 @@ def build(
     if reply_to and not pivot:
         how += " 他在回【你先说】里的那句原话：先接住那句里的指代和问题，再回他，别当成一个全新的话题。"
     if topic:
-        how += " 他这句是接着你自己提过的事说的，别当没听见。"
+        how += f" 他这句是在接你自己提过的「{topic}」，就着这件事说，别当没听见。"
     if not pages:
         if interest:
             how += " 这事你只在琢磨，还没弄懂：说还没弄明白，别替它补一句结论。"
