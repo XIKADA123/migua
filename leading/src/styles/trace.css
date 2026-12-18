@@ -1067,6 +1067,15 @@
   color: rgba(171, 148, 122, 0.6);
 }
 
+/* 她接的那句话只作展示：看得到她说了什么，不用点它才能接 */
+.trace-her-said {
+  margin-right: 8px;
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.8;
+  color: rgba(216, 176, 106, 0.75);
+}
+
 @keyframes trace-breathe {
   50% { r: 11; }
 }

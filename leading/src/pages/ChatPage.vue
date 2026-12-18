@@ -41,7 +41,6 @@ const inviting = ref(false);
 const inviteReply = ref("");
 const initiativeState = ref(readInitiativeState());
 const pendingTopic = ref("");
-const replyTarget = ref(null);
 // 「她接着说」被她自己说出口后不会再变；你不接就本地收起来，换一条新的再冒出来
 const dismissedFollowup = ref(readDismissedFollowup());
 
@@ -363,7 +362,6 @@ function onSelect(id) {
   endLook();
   selectedId.value = id;
   inviteReply.value = "";
-  replyTarget.value = null;
   const peak = peaks.value.find((item) => item.id === id);
   if (peak) startLook(peak);
 }
@@ -415,14 +413,6 @@ function settleInitiative() {
   }
   pendingTopic.value = "";
   topicMode.value = "new";
-  replyTarget.value = null;
-}
-
-function chooseReply(row) {
-  // 接她的原话是普通聊天；退出作答模式，保证这句话进对话流而不是 answers 账本
-  answeringQuestion.value = null;
-  replyTarget.value = { ts: String(row?.ts || ""), text: String(row?.text || "").trim() };
-  inputRef.value?.focus();
 }
 
 // 她这句接话你不接：记到服务端，换设备也不会再冒出来
@@ -551,8 +541,7 @@ async function useAsTopic(q) {
 }
 // 点「回答」：不弹独立输入框，把主输入框变成回答她这条的入口
 function answerQ(q) {
-  // 作答是另一条线：只收起「正在回复」这个临时选择，不碰她留的话和别的问题
-  replyTarget.value = null;
+  // 作答是另一条线：不碰她留的话和别的问题
   answeringQuestion.value = { id: String(q?.id || ""), question: String(q?.question || "") };
   inputRef.value?.focus();
 }
@@ -820,7 +809,6 @@ async function send() {
     return;
   }
 
-  const replyTo = replyTarget.value ? { ...replyTarget.value } : null;
   const askedAt = new Date().toISOString();
   const asked = { role: "user", content: text, ts: askedAt };
   question.value = "";
@@ -831,7 +819,7 @@ async function send() {
   startLive(text);
 
   try {
-    const result = await api.ask(text, sendTopic.value, replyTo);
+    const result = await api.ask(text, sendTopic.value);
     if (result?.queued) {
       // 202 排队：她还在忙。话已进队列，盯 /api/queue 轮询，不伪造一条她没说过的回答
       awaiting.value = true;
@@ -1198,17 +1186,11 @@ onBeforeUnmount(() => {
           <span class="trace-her-tip">留不留由她定，她也可以拒绝。</span>
         </p>
 
-        <p v-if="!viewItem && (pendingFollowup || replyTarget)" class="trace-her-wait">
-          <template v-if="replyTarget">
-            <span class="trace-her-wait-k">正在回复</span>
-            <button type="button" class="trace-her-topic is-on" @click="replyTarget = null">「{{ replyTarget.text }}」</button>
-          </template>
-          <template v-else>
-            <span class="trace-her-wait-k">她接着说</span>
-            <button type="button" class="trace-her-topic" @click="chooseReply(pendingFollowup)">「{{ pendingFollowup.text }}」</button>
-            <span class="trace-her-tip">等你回她。</span>
-            <button type="button" class="trace-her-topic is-plain" @click="dismissFollowup(pendingFollowup)">不理</button>
-          </template>
+        <p v-if="!viewItem && pendingFollowup" class="trace-her-wait">
+          <span class="trace-her-wait-k">她接着说</span>
+          <span class="trace-her-said">「{{ pendingFollowup.text }}」</span>
+          <span class="trace-her-tip">等你回她。</span>
+          <button type="button" class="trace-her-topic is-plain" @click="dismissFollowup(pendingFollowup)">不理</button>
         </p>
 
         <p
