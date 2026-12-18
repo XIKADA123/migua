@@ -110,7 +110,7 @@ def remove(role: str, content: str) -> bool:
     return removed
 
 
-def append(role: str, content: str, reply_to: str = "", reply_ts: str = "") -> None:
+def append(role: str, content: str, reply_to: str = "", reply_ts: str = "", topic: str = "") -> None:
     text = str(content or "").strip()
     if not text:
         return
@@ -122,6 +122,9 @@ def append(role: str, content: str, reply_to: str = "", reply_ts: str = "") -> N
         if role == "user" and str(reply_to or "").strip():
             row["reply_to"] = str(reply_to).strip()
             row["reply_ts"] = str(reply_ts or "").strip()
+        # 这句是我接在她哪个话题下面说的：命线据此给这一段起名，不再只看字面挑词
+        if role == "user" and str(topic or "").strip():
+            row["topic"] = str(topic).strip()[:60]
         paths.CHAT_ARCHIVE_PATH.parent.mkdir(parents=True, exist_ok=True)
         with paths.CHAT_ARCHIVE_PATH.open("a", encoding="utf-8") as f:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")

@@ -192,7 +192,7 @@ def _answer(question: str, topic: str = "", reply_to: str = "", reply_ts: str = 
         text = llm_pool.BUSY_REPLY
     if text != llm_pool.BUSY_REPLY:
         text = tidy_reply(text, voice.body_state()["limit"])
-        chat_memory.append("user", question, reply_to=reply_to, reply_ts=reply_ts)
+        chat_memory.append("user", question, reply_to=reply_to, reply_ts=reply_ts, topic=topic)
         chat_memory.append("assistant", text)
     return {"answer": text, "sources": _sources(pages), "hits": sum(page["hits"] for page in pages)}
 

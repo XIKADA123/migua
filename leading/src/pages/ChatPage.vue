@@ -158,6 +158,10 @@ const lastTopic = computed(() => {
 const sendTopic = computed(() =>
   pendingTopic.value || (topicMode.value === "continue" ? lastTopic.value : ""),
 );
+// 按钮旁边把话题名露出来：接了哪个、接上一次接的是哪个，都看得见
+const topicShown = computed(() =>
+  answerMode.value ? String(answeringQuestion.value?.topic || "") : sendTopic.value,
+);
 const topicLabel = computed(() => {
   // 正在回答她的问题也算接上了话题：那道题自带 topic，不用再选
   if (answerMode.value || pendingTopic.value) return "已选择话题";
@@ -1302,6 +1306,7 @@ onBeforeUnmount(() => {
           :title="answerMode ? '正在回答她，话题跟着那道题走' : pendingTopic ? `已接「${pendingTopic}」` : sendTopic ? `接「${sendTopic}」` : '开一个新话题'"
           @click="cycleTopic"
         >{{ topicLabel }}</button>
+        <span v-if="topicShown" class="trace-topic-name">「{{ topicShown }}」</span>
         <input
           ref="inputRef"
           v-model="question"
@@ -1407,5 +1412,17 @@ onBeforeUnmount(() => {
 }
 .trace-topic-mode-k:hover {
   color: var(--gold-bright);
+}
+/* 按钮后面跟的话题名：接了哪一个，直接看见 */
+.trace-topic-name {
+  flex: none;
+  max-width: 220px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.8;
+  color: rgba(171, 148, 122, 0.72);
 }
 </style>

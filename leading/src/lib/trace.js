@@ -51,6 +51,7 @@ export function buildTurns(messages, followups = []) {
       tsRaw: String(message.ts),
       ts: time,
       sources: Array.isArray(message.sources) ? message.sources : null,
+      topic: typeof message.topic === "string" ? message.topic.trim() : "",
     });
   }
 
@@ -72,6 +73,7 @@ export function buildTurns(messages, followups = []) {
         start: row.ts,
         end: row.ts,
         sources: [],
+        topic: row.topic,
       };
       turns.push(current);
       return;
@@ -291,11 +293,14 @@ export function buildTopics(turns) {
         lastUser: "",
         lastReply: "",
         selfTalk: turn.selfTalk,
+        picked: turn.topic || "",
       };
       topics.push(current);
     }
 
     current.turns.push(turn);
+    // 我明确接了她哪个话题：这一段就用她的说法当标题
+    if (turn.topic) current.picked = turn.topic;
     current.end = turn.end;
     current.endTs = turn.endTs;
     if (text) current.lastText = text;
@@ -306,7 +311,7 @@ export function buildTopics(turns) {
   for (const topic of topics) {
     topic.count = topic.turns.length;
     topic.durMin = Math.max(1, Math.round((topic.end - topic.start) / 60000));
-    topic.title = titleOf(topic);
+    topic.title = topic.picked || titleOf(topic);
   }
 
   return topics;
