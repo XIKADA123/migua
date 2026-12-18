@@ -250,9 +250,6 @@ def current_note() -> str:
         return ""
 
 
-RECALL_RE = re.compile(r"以前|之前|上次|旧话|留痕|回看|批注|留言|记得|说过|我叫什么|你刚|那句|那段")
-
-
 def _terms(text: str) -> set[str]:
     """挑能在旧话里真找得着的词：一次没出现过的拉不回什么，过半旧话里都有的什么都能对上，两头都按语料挡。"""
     lines = [str(row.get("content") or "").lower() for row in chat_memory.read_all()]
@@ -288,9 +285,8 @@ def chat_recall_note(question: str, reply_to: str = "") -> str:
     return "\n".join(lines)
 
 
-def trace_note(question: str) -> str:
-    if not RECALL_RE.search(question):
-        return ""
+def trace_note(question: str = "") -> str:
+    # 留痕一律附上：他问哪一段、要不要用，由她自己读语境定，不看这句里有没有“回看”两个字
     records = []
     for row in _read_jsonl(paths.FOLLOWUPS_PATH)[-3:]:
         records.append((str(row.get("ts") or ""), "你主动说", row.get("text"), ""))
@@ -332,55 +328,49 @@ def trace_note(question: str) -> str:
                 lines.append("那一段原话：" + "；".join(segment))
             break
 
-    if re.search(r"回看|看了多久|留痕", question):
-        looks = _read_jsonl(paths.LOOKS_PATH)
-        total_ms = sum(max(0, int(row.get("ms") or 0)) for row in looks)
-        lines.append(f"他一共回看了 {len(looks)} 次，停留约 {round(total_ms / 60000, 1)} 分钟。")
+    looks = _read_jsonl(paths.LOOKS_PATH)
+    total_ms = sum(max(0, int(row.get("ms") or 0)) for row in looks)
+    lines.append(f"他一共回看了 {len(looks)} 次，停留约 {round(total_ms / 60000, 1)} 分钟。")
     return "\n".join(lines)
 
 
-def operations_note(question: str) -> str:
+def operations_note(question: str = "") -> str:
+    # 经历同样一律附上：都不带判断，读不读由她自己挑，不再按“今天/队列/里程碑”这些字样开关
     lines = []
-    if re.search(r"今天|这几天|日报|多少|学了多少|几轮|成果|收获", question):
-        files = sorted(paths.REPORTS_DIR.glob("*.json"))
-        data = _read_json(files[-1], {}) if files else {}
-        totals = data.get("totals") or {}
-        if totals:
-            lines.append(
-                f"{data.get('date')}：完整跑了 {int(totals.get('rounds') or 0)} 轮，"
-                f"觅食 {int(totals.get('foraged_entries') or 0)} 条，留下 {int(totals.get('batch_kept') or 0)} 条，"
-                f"新编 {int(totals.get('compiled_pages') or 0)} 页，共有 {int(totals.get('wiki_pages') or 0)} 页。"
-            )
-    if re.search(r"筛选|候选|批处理|batch|回收", question, re.I):
-        ledger = _read_json(paths.BATCH_LEDGER_PATH, {})
-        for job in (ledger.get("jobs") or [])[-3:]:
-            lines.append(
-                f"一次筛选：{_clip(job.get('status'), 20)}，通过 {int(job.get('kept') or 0)} 条，{_clip(job.get('submit_ts'), 25)}。"
-            )
-    if re.search(r"食谱|吃什么|来源|哪里学|从哪学|抓取源", question):
-        from miluan.harvest import channels
+    files = sorted(paths.REPORTS_DIR.glob("*.json"))
+    data = _read_json(files[-1], {}) if files else {}
+    totals = data.get("totals") or {}
+    if totals:
+        lines.append(
+            f"{data.get('date')}：完整跑了 {int(totals.get('rounds') or 0)} 轮，"
+            f"觅食 {int(totals.get('foraged_entries') or 0)} 条，留下 {int(totals.get('batch_kept') or 0)} 条，"
+            f"新编 {int(totals.get('compiled_pages') or 0)} 页，共有 {int(totals.get('wiki_pages') or 0)} 页。"
+        )
+    ledger = _read_json(paths.BATCH_LEDGER_PATH, {})
+    for job in (ledger.get("jobs") or [])[-3:]:
+        lines.append(
+            f"一次筛选：{_clip(job.get('status'), 20)}，通过 {int(job.get('kept') or 0)} 条，{_clip(job.get('submit_ts'), 25)}。"
+        )
+    from miluan.harvest import channels
 
-        sources = channels.sources()
-        names = "、".join(str(item.get("name") or item.get("url") or "") for item in sources if isinstance(item, dict))
-        if names:
-            lines.append("平时的食谱来源：" + _clip(names, 240))
-    if re.search(r"排队|没回|上一句|刚才那句|队列", question):
-        data = _read_json(paths.QUEUE_PATH, {})
-        messages = data.get("messages") or []
-        waiting = sum(1 for row in messages if row.get("status") in {"pending", "processing"})
+    sources = channels.sources()
+    names = "、".join(str(item.get("name") or item.get("url") or "") for item in sources if isinstance(item, dict))
+    if names:
+        lines.append("平时的食谱来源：" + _clip(names, 240))
+    data = _read_json(paths.QUEUE_PATH, {})
+    messages = data.get("messages") or []
+    waiting = sum(1 for row in messages if row.get("status") in {"pending", "processing"})
+    if messages:
         lines.append(f"还有 {waiting} 句话没处理完。")
-        if messages:
-            last = messages[-1]
-            lines.append(f"最近一句“{_clip(last.get('content'), 80)}”：{_clip(last.get('status'), 20)}。")
-    if re.search(r"里程碑|成就|性格|成长", question):
-        reached = _read_json(paths.MILESTONES_PATH, {}).get("reached") or []
-        names = "、".join(str(row.get("name") or "") for row in reached if isinstance(row, dict) and row.get("name"))
-        if names:
-            lines.append("已经到过的成长节点：" + _clip(names, 160))
-    if RECALL_RE.search(question):
-        memory = _read_json(paths.MEMORY_PATH, None)
-        if isinstance(memory, dict) and memory:
-            lines.append("更早记下的：" + _clip(json.dumps(memory, ensure_ascii=False), 500))
+        last = messages[-1]
+        lines.append(f"最近一句“{_clip(last.get('content'), 80)}”：{_clip(last.get('status'), 20)}。")
+    reached = _read_json(paths.MILESTONES_PATH, {}).get("reached") or []
+    names = "、".join(str(row.get("name") or "") for row in reached if isinstance(row, dict) and row.get("name"))
+    if names:
+        lines.append("已经到过的成长节点：" + _clip(names, 160))
+    memory = _read_json(paths.MEMORY_PATH, None)
+    if isinstance(memory, dict) and memory:
+        lines.append("更早记下的：" + _clip(json.dumps(memory, ensure_ascii=False), 500))
     return "\n".join(lines)
 
 
