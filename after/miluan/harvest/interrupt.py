@@ -13,6 +13,9 @@ from miluan.core.progress_store import now_iso
 ACTIONS = {"INTERRUPT_NOW", "QUEUE_AFTER_STEP", "REFUSE"}
 MAX_REFUSED = 2
 MAX_REASON_CHARS = 30
+# 排队这句允许等模型多久；等不到就退回待处理，别记成她答过
+QUEUE_WAIT_SECONDS = 180
+QUEUE_TRIES = 3
 
 SYSTEM_PROMPT = (
     "你是麋鸹的打断判断器。用户在你干活时发来一句话，你只判断这句话值不值得现在停。"
@@ -101,7 +104,34 @@ def _answer_message(message: dict, decision: dict) -> None:
         topic=str(message.get("topic") or ""),
         reply_to=str(message.get("reply_to") or ""),
         reply_ts=str(message.get("reply_ts") or ""),
+        wait_seconds=QUEUE_WAIT_SECONDS,
     )
+    if result.get("abandoned"):
+        # 模型还没算完：这条退回队里下轮再试，不能当她已经答过
+        tries = int(message.get("tries") or 0) + 1
+        if tries < QUEUE_TRIES:
+            queue_store.update_status(
+                message["id"],
+                "pending",
+                tries=tries,
+                last_decision=decision["action"],
+                last_decision_reason="模型还没回，下轮再试",
+            )
+            return
+        qa.remember_unanswered(
+            str(message.get("content") or ""),
+            topic=str(message.get("topic") or ""),
+            reply_to=str(message.get("reply_to") or ""),
+            reply_ts=str(message.get("reply_ts") or ""),
+        )
+        queue_store.update_status(
+            message["id"],
+            "failed",
+            tries=tries,
+            last_decision=decision["action"],
+            last_decision_reason="等了这么久还没接上",
+        )
+        return
     queue_store.update_status(
         message["id"],
         "done",

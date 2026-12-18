@@ -264,10 +264,17 @@ def _round_no() -> int:
         return 0
 
 
+def remember_unanswered(
+    question: str, *, topic: str = "", reply_to: str = "", reply_ts: str = ""
+) -> None:
+    """这句最后没接住：话得留在记录里，她记一句没接上，别让它凭空消失。"""
+    _remember(question, llm_pool.BUSY_REPLY, topic=topic, reply_to=reply_to, reply_ts=reply_ts)
+
+
 def ask(
     question: str,
     dry_run: bool = False,
-    wait_seconds: float = ANSWER_WAIT_SECONDS,
+    wait_seconds: float | None = ANSWER_WAIT_SECONDS,
     topic: str = "",
     reply_to: str = "",
     reply_ts: str = "",
@@ -295,7 +302,9 @@ def ask(
         text = "问题有点多，先等我喘口气。"
         _remember(question, text, topic=topic, reply_to=reply_to, reply_ts=reply_ts)
         return {"answer": text, "sources": [], "hits": 0}
-    if not task["done"].wait(wait_seconds):
+    if wait_seconds is None:
+        task["done"].wait()
+    elif not task["done"].wait(wait_seconds):
         # 前端会说“这句没送进去”，那就真的别记：她算完也不补
         task["abandoned"] = True
         return {"answer": llm_pool.BUSY_REPLY, "sources": [], "hits": 0, "abandoned": True}
