@@ -186,51 +186,76 @@ function sameTopic(prev, turn) {
 }
 
 // 话题标题：分词后挑重复出现的实词拼成「鸟鸣 · 凤凰」，不调模型，同一段对话每次标题都一样
+// 这张表只挡“本身没信息量”的字眼；有实义的词该上标题就上，能穷举的穷举，穷举不完的交给下面的规则
 const TITLE_STOP = new Set([
-  "的", "了", "着", "过", "吗", "呢", "吧", "啊", "呀", "嘛", "么",
-  "我", "你", "她", "他", "它", "我们", "你们", "他们", "咱们",
-  "这", "那", "这个", "那个", "这些", "那些", "这里", "那里",
-  "什么", "怎么", "为什么", "哪", "谁", "多少", "几个",
-  "就", "都", "也", "还", "又", "很", "太", "更", "最", "再", "才", "只",
-  "被", "把", "给", "和", "与", "及", "而", "在", "是", "有", "没", "没有",
-  "不", "不要", "别", "一个", "一下", "一点", "一些", "一样",
-  "现在", "时候", "觉得", "知道", "可能", "应该", "这样", "那么",
-  "还是", "就是", "因为", "所以", "但是", "如果", "真的", "有点", "好像",
-  "不是", "可以", "不会", "自己", "东西", "事情", "什么", "干嘛",
-  "清楚", "类似", "传说", "应该", "感觉", "告诉", "比如", "不知道",
-  "知道", "你在", "你看", "哎呀", "忘了", "不要", "没事", "闲着",
-  "溜达", "这个", "那个", "我们", "你们", "他们",
-  "或者", "不过", "然后", "而且", "其实", "只是", "还有", "反正",
-  "总之", "问题", "看看", "可能", "一点", "一下", "看到", "看见",
-  "听到", "想到", "逛逛", "起来", "下去", "上来",
+  // 助词、语气词、叹词
+  "的", "地", "得", "了", "着", "过", "吗", "呢", "吧", "啊", "呀", "嘛", "么", "哈", "啦", "哦", "噢", "唉", "哎", "喂",
+  // 代词
+  "我", "你", "她", "他", "它", "咱", "咱们", "我们", "你们", "他们", "她们", "它们", "大家", "自己", "别人",
+  "这", "那", "这个", "那个", "这些", "那些", "这样", "那样", "这种", "那种", "这里", "那里", "这儿", "那儿", "这边", "那边",
+  "什么", "怎么", "怎样", "怎么样", "为什么", "怎么办", "哪", "哪个", "哪里", "哪儿", "谁", "多少", "几个", "多久", "多大",
+  // 副词、连词、介词
+  "就", "都", "也", "还", "又", "很", "太", "更", "最", "再", "才", "只", "光", "刚", "总", "老", "挺", "蛮",
+  "已经", "曾经", "正在", "一直", "马上", "立刻", "常常", "偶尔", "总是", "反正", "大概", "好像", "似乎",
+  "被", "把", "给", "和", "与", "跟", "及", "而", "在", "于", "对", "向", "从", "往", "为",
+  "因为", "所以", "但是", "可是", "不过", "然后", "而且", "并且", "如果", "要是", "虽然", "即使", "只要",
+  "除了", "关于", "或者", "还是", "就是", "不是", "其实", "只是", "还有", "总之", "毕竟", "于是", "因此",
+  "不然", "否则", "例如", "比如", "之类", "那就", "那么", "这么", "的话", "这不", "要不",
+  // 判断、存在、否定、能愿
+  "是", "有", "没", "没有", "不", "不要", "别", "不会", "不能", "不行", "不用", "不必", "未必", "需要",
+  "可能", "应该", "可以", "能够", "愿意", "必须",
+  // 数量、时间、程度这类虚指
+  "一个", "一下", "一点", "一些", "一样", "一起", "一半", "一点",
+  "现在", "时候", "当时", "刚才", "以后", "之前", "之后", "今天", "明天", "昨天", "最近", "有时",
+  "非常", "特别", "十分", "有点", "有些", "比较", "更加", "稍微", "几乎", "差不多",
+  // 空口话：说了也指不出什么
+  "觉得", "感觉", "知道", "认为", "表示", "告诉", "看看", "看到", "看见", "听到", "想到",
+  "问题", "东西", "事情", "情况", "方面", "样子", "类似", "传说", "真的", "确实", "当然",
+  "清楚", "明白", "干嘛", "忘了", "闲着", "你在", "你看", "哎呀",
+  "溜达", "逛逛", "起来", "下去", "上来", "出来", "回来",
 ]);
+
+// 列表外的还有一类：词尾挂着助词/语气的（说得、看了、想吧），按规则挡，不必一个个列进来
+const TITLE_TAIL = /[了着过的吧呢吗啊呀嘛么哈啦哦噢唉哎]$/;
+// 能当标题的词放宽到两到六个字，凑不满就少拼一个，宁短不长
+const TITLE_MIN_WORD = 2;
+const TITLE_MAX_WORD = 6;
+const TITLE_MAX_WORDS = 3;
+const TITLE_MAX_CHARS = 14;
+// 她亲口那句能直接当标题的上限；字面回落时最多取几个字
+const HER_LINE_MAX = 18;
+const TITLE_FALLBACK_CHARS = 12;
+
+function usableWord(word) {
+  if (word.length < TITLE_MIN_WORD || word.length > TITLE_MAX_WORD) return false;
+  if (TITLE_STOP.has(word) || TITLE_TAIL.test(word)) return false;
+  return /^[\u4e00-\u9fa5]+$/.test(word);
+}
+
+// 分词只有一套：能用 Intl.Segmenter 就用，退化成两字滑窗也只是兜底
+function segments(text) {
+  const body = String(text || "");
+  const segmenter =
+    typeof Intl !== "undefined" && Intl.Segmenter
+      ? new Intl.Segmenter("zh", { granularity: "word" })
+      : null;
+  if (!segmenter) {
+    const out = [];
+    for (let i = 0; i + 2 <= body.length; i += 1) out.push(body.slice(i, i + 2));
+    return out;
+  }
+  return [...segmenter.segment(body)].filter((part) => part.isWordLike).map((part) => part.segment);
+}
 
 function titleWords(texts) {
   const counts = new Map();
   const firstAt = new Map();
   let order = 0;
-  const segmenter =
-    typeof Intl !== "undefined" && Intl.Segmenter
-      ? new Intl.Segmenter("zh", { granularity: "word" })
-      : null;
 
   for (const item of texts) {
-    let words = [];
-    if (segmenter) {
-      for (const part of segmenter.segment(String(item.text || ""))) {
-        if (part.isWordLike) words.push(part.segment);
-      }
-    } else {
-      const text = normalize(item.text);
-      for (let i = 0; i + 2 <= text.length; i += 1) words.push(text.slice(i, i + 2));
-    }
-
-    for (const raw of words) {
+    for (const raw of segments(item.text)) {
       const word = raw.trim();
-      if (word.length < 2 || word.length > 4) continue;
-      if (TITLE_STOP.has(word)) continue;
-      if (/[了着过的吗呢吧啊呀]/.test(word)) continue;
-      if (!/^[\u4e00-\u9fa5]+$/.test(word)) continue;
+      if (!usableWord(word)) continue;
       counts.set(word, (counts.get(word) || 0) + item.weight);
       if (!firstAt.has(word)) firstAt.set(word, order);
       order += 1;
@@ -248,11 +273,35 @@ function titleWords(texts) {
 
   const picked = [];
   for (const [word] of ranked) {
+    if (picked.length >= TITLE_MAX_WORDS) break;
     if (picked.some((item) => [...item].some((ch) => word.includes(ch)))) continue;
+    const next = [...picked, word].join(" · ");
+    if (picked.length && [...next].length > TITLE_MAX_CHARS) break;
     picked.push(word);
-    if (picked.length >= 2) break;
   }
   return picked;
+}
+
+// 一句里最像“这段在说什么”的那截：先剥掉开头的口头话，再取最长的一个实词，实在没有才砍字
+function strongestPhrase(text) {
+  let body = String(text || "")
+    .split(/[。！？!?\n]/)[0]
+    .replace(/[\s\p{P}\p{S}]/gu, "");
+  const lead = /^(?:行吧|好吧|对啊|是吧|那么|所以|然后|不过|可是|但是|还有|就是|那|你|我|她|他|它|这|嗯|哦|啊|哎)/;
+  for (let round = 0; round < 6; round += 1) {
+    const next = body.replace(lead, "");
+    if (next === body) break;
+    body = next;
+  }
+  let best = "";
+  for (const raw of segments(body)) {
+    const word = raw.trim();
+    if (!usableWord(word)) continue;
+    if (word.length > best.length) best = word;
+  }
+  if ([...best].length >= 2) return best;
+  const head = [...body].slice(0, TITLE_FALLBACK_CHARS).join("");
+  return [...head].length >= 4 ? head : "";
 }
 
 function titleOf(topic) {
@@ -264,17 +313,9 @@ function titleOf(topic) {
   const words = titleWords(texts);
   const name = words.join(" · ");
   if ([...name].length >= 6) return name;
-  const first = topic.turns.find((turn) => turn.userText)?.userText || topic.turns[0]?.reply || "";
-  let body = String(first).replace(/[\s\p{P}\p{S}]/gu, "");
-  const lead = /^(?:行吧|好吧|对啊|是吧|那么|所以|然后|不过|可是|但是|还有|就是|那|你|我|她|他|它|这|嗯|哦|啊|哎)/;
-  for (let round = 0; round < 6; round += 1) {
-    const next = body.replace(lead, "");
-    if (next === body) break;
-    body = next;
-  }
-  const head = body.slice(0, 10);
-  if ([...head].length >= 4) return head;
-  return name || head || "没起名的一段";
+  // 没有重复出现的词就退一步：从话里挑最像实词的一段，而不是硬砍前十个字
+  const said = topic.turns.find((turn) => turn.userText)?.userText || topic.turns[0]?.reply || "";
+  return strongestPhrase(said) || name || "没起名的一段";
 }
 
 export function buildTopics(turns) {
@@ -329,7 +370,7 @@ export function buildTopics(turns) {
 function herLine(topic) {
   const said = (topic.turns || []).find((turn) => turn.selfTalk && turn.reply);
   const line = String(said?.reply || "").split(/[。！？!?\n]/)[0].trim();
-  return line.length >= 2 && line.length <= 18 ? line : "";
+  return line.length >= 2 && line.length <= HER_LINE_MAX ? line : "";
 }
 
 function peakPath(x, w, h) {
