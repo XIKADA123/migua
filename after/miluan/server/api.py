@@ -16,6 +16,7 @@ from miluan.core import paths
 from miluan.core import progress_store
 from miluan.knowledge import qa
 from miluan.knowledge import chat_memory
+from miluan.knowledge import dismissed
 from miluan.knowledge import visit
 from miluan.knowledge import followup
 from miluan.knowledge import feeds
@@ -273,6 +274,10 @@ def api_curiosity():
     raw = request.args.get("limit", default=40, type=int)
     limit = 0 if raw == 0 else max(1, min(200, raw))
     records = curiosity.read_records(limit)
+    # 你按过「不理」的那条就别再端上来；换设备、清缓存也一样
+    hidden = dismissed.seen("initiative")
+    if hidden:
+        records = [row for row in records if str(row.get("ts") or "") not in hidden]
     # 一起把回答账本带出去：前端按 topic+query 对上，不必再发一次请求
     return jsonify(
         {
@@ -305,7 +310,20 @@ def api_chat_followups():
     limit = request.args.get("limit", default=20, type=int)
     limit = max(1, min(100, limit))
     rows = followup.read_followups(limit)
+    hidden = dismissed.seen("followup")
+    if hidden:
+        rows = [row for row in rows if str(row.get("ts") or "") not in hidden]
     return jsonify({"total": len(rows), "followups": rows})
+
+
+@app.post("/api/chat/dismiss")
+def api_chat_dismiss():
+    """收起来：她留的话（initiative）或她接的话（followup），记在服务端，不只藏在这台浏览器。"""
+    body = request.get_json(silent=True) or {}
+    result = dismissed.add(str(body.get("kind") or ""), str(body.get("ts") or ""))
+    if not result.get("ok"):
+        return jsonify({"error": result.get("error") or "没记下来"}), 400
+    return jsonify(result)
 
 
 @app.get("/api/chat/looks")

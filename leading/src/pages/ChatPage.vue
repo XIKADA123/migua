@@ -15,7 +15,6 @@ import "../styles/trace.css";
 const MAX_QUESTION_CHARS = 500;
 // 回答她的问题走 answers 账本，后端上限 200 字，前端提前拦住
 const MAX_ANSWER_CHARS = 200;
-const FOLLOWUP_KEY = "miluan_trace_followup";
 
 const offline = ref(false);
 const messages = ref([]);
@@ -74,11 +73,8 @@ function markHerLooksSeen() {
 }
 
 function readDismissedFollowup() {
-  try {
-    return localStorage.getItem(FOLLOWUP_KEY) || "";
-  } catch (error) {
-    return "";
-  }
+  // 「不理」现在记在服务端，不再读这台浏览器的缓存
+  return "";
 }
 const inputRef = ref(null);
 const queuedId = ref("");
@@ -428,14 +424,15 @@ function chooseReply(row) {
   inputRef.value?.focus();
 }
 
-// 她这句接话你不接：本地收起来，不动她的 followups 账本
-function dismissFollowup(row) {
+// 她这句接话你不接：记到服务端，换设备也不会再冒出来
+async function dismissFollowup(row) {
   const ts = String(row?.ts || "");
   if (!ts) return;
   dismissedFollowup.value = ts;
   try {
-    localStorage.setItem(FOLLOWUP_KEY, ts);
-  } catch (error) {
+    await api.dismissChat("followup", ts);
+  } catch (err) {
+    notice.value = "这一下没记下来，下次可能还会冒出来。";
   }
 }
 
@@ -576,11 +573,17 @@ async function dismissQ(q) {
     qBusy.value = false;
   }
 }
-// 晾她抛的话题：本地先收起来，她下一轮还想聊会再冒出来
-function dismissInitiative() {
-  if (!initiative.value?.ts) return;
-  initiativeState.value = markInitiativeAnswered(initiative.value.ts);
+// 晾她抛的话题：本地先收起来，同时记进服务端，她下一轮还想聊就再冒出来
+async function dismissInitiative() {
+  const ts = String(initiative.value?.ts || "");
+  if (!ts) return;
+  initiativeState.value = markInitiativeAnswered(ts);
   pendingTopic.value = "";
+  try {
+    await api.dismissChat("initiative", ts);
+  } catch (err) {
+    notice.value = "这一下没记下来，下次可能还会冒出来。";
+  }
 }
 
 // 投喂只放进篮子，不保证她马上吃：她睡着她累着，东西就留在那儿
