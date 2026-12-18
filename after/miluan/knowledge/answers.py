@@ -405,6 +405,8 @@ JUDGE_PROMPT = (
     "再说一句你的反应，二十字以内：别道谢、别客套、别复述他的原话；"
     "这句是你当面回养育人的，称呼他用「你」，别用「他」。"
     "信不深就追问一句，听不下去就直说。"
+    "这句话对你有多重，决定你多当真：重的（问到你身上、你俩之间的事）认真掂、回得短而实；"
+    "轻的（随口一问）可以只应一声，别摆出审问的架势。"
     '只输出 JSON，示例只给格式：{"verdict": "weak", "reply": "……"}'
     "别把示例或字段说明抄进去。"
 )
@@ -423,10 +425,13 @@ REVISE_PROMPT = (
 VERDICTS = ("strong", "weak", "absurd")
 ATTITUDES = ("accept", "resist", "unsure")
 _BASE_TRUST = {"strong": 6, "weak": 2, "absurd": -3}
+# 1 轻 / 2 中 / 3 重：重量只改她记得多深，不在界面上标出来
+_WEIGHT_FACTOR = {1: 0.5, 2: 1.0, 3: 1.6}
 
 
-def trust_delta(verdict: str, personality: dict) -> int:
-    """开放高的加分多，固执高的加分少、扣分多；单条封顶 ±6。"""
+def trust_delta(verdict: str, personality: dict, weight: int = 2) -> int:
+    """开放高的加分多，固执高的加分少、扣分多；单条封顶 ±6。
+    分量轻的话她不当回事（半分），分量重的话记很久（一点六倍）。"""
     base = _BASE_TRUST.get(str(verdict or ""))
     if not base:
         return 0
@@ -437,7 +442,12 @@ def trust_delta(verdict: str, personality: dict) -> int:
     else:
         value = base * (1 + stubborn / 200) * (1 - openness / 250)
     value = int(value + 0.5) if value >= 0 else int(value - 0.5)
-    return max(-stats_rules.TRUST_MAX_DELTA, min(stats_rules.TRUST_MAX_DELTA, value))
+    # 分量越重，信或不信都记得更久；轻的只当顺口一问
+    level = int(weight or 2)
+    value = int(value * _WEIGHT_FACTOR.get(level, 1.0))
+    # 重的话能顶到比平常更远一点，不然「很重」和「一般」在她那儿没差别
+    limit = stats_rules.TRUST_MAX_DELTA + (2 if level >= 3 else 0)
+    return max(-limit, min(limit, value))
 
 
 def _chat(messages: list[dict]) -> dict | None:
@@ -501,9 +511,16 @@ def judge_answer(record: dict, state: dict) -> dict | None:
         recent = questions.recent_thread(limit_questions=5, limit_chat=0, limit_facts=0)
     except Exception:
         recent = []
+    # 这句话在她心里有多重：轻的随口问问，重的问到她身上、你俩之间的事
+    weight = 2
+    try:
+        weight = questions.weight_of(questions.get(str(record.get("question_id") or "")) or {})
+    except Exception:
+        weight = 2
     payload = {
         "你问的": record.get("query"),
         "话题": record.get("topic"),
+        "这句话对你有多重（1 轻 2 中 3 重）": weight,
         "你答的": record.get("answer"),
         "你最近问过和答过的（别断了这条线）": recent or ["（没有）"],
         "你已经知道的相关内容": known_context(record.get("topic") or "") or "（还没有相关的）",

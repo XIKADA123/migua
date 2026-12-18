@@ -31,6 +31,23 @@ KIND_CHAT = "chat"
 # 克制频率：两次提问至少隔这么久，每天至多这么多个，同时只挂一个未答
 MIN_ASK_GAP_HOURS = 4
 MAX_PER_DAY = 2
+# 这句话在她心里有多重：1 顺口一问，2 想知道，3 问到自己身上、你俩之间的事
+WEIGHT_LIGHT = 1
+WEIGHT_DEFAULT = 2
+WEIGHT_HEAVY = 3
+
+
+def _clamp_weight(value) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return WEIGHT_DEFAULT
+    return max(WEIGHT_LIGHT, min(WEIGHT_HEAVY, number))
+
+
+def weight_of(record: dict | None) -> int:
+    """旧账本没有这个字段，按「中等」算。"""
+    return _clamp_weight((record or {}).get("weight") or WEIGHT_DEFAULT)
 # 闲聊不占未答槽，门槛放宽：隔两小时能说一句，一天至多四句
 MIN_CHAT_GAP_HOURS = 2
 MAX_CHAT_PER_DAY = 4
@@ -186,12 +203,20 @@ def can_ask(now: datetime | None = None, kind: str = KIND_ASK) -> tuple[bool, st
     return True, ""
 
 
-def ask(question: str, topic: str = "", *, round_no: int = 0, kind: str = KIND_ASK) -> dict:
+def ask(
+    question: str,
+    topic: str = "",
+    *,
+    round_no: int = 0,
+    kind: str = KIND_ASK,
+    weight: int = WEIGHT_DEFAULT,
+) -> dict:
     clean = _clip(question, MAX_QUESTION_CHARS)
     if not clean:
         return {"ok": False, "error": "问题不能为空"}
     topic = _clip(topic, MAX_TOPIC_CHARS)
     kind = KIND_CHAT if kind == KIND_CHAT else KIND_ASK
+    weight = _clamp_weight(weight)
     with _locked():
         data = _read()
         rows = data.get("questions") or []
@@ -200,6 +225,8 @@ def ask(question: str, topic: str = "", *, round_no: int = 0, kind: str = KIND_A
             "kind": kind,
             "question": clean,
             "topic": topic,
+            # 这句话在她心里有多重：只影响她多当真、记得多久，界面上不标
+            "weight": weight,
             # 闲聊没人答，写完就是终态，不占「等她答」的槽
             "status": STATUS_SPOKEN if kind == KIND_CHAT else STATUS_ASKING,
             "answer_id": None,
@@ -322,7 +349,8 @@ ASK_PROMPT = (
     "只是想跟他说一句、听听他怎么看的，写成 chat，别指望他正经回。"
     "对方说这次只能闲聊（这次能正经问他 是 false），你就只写 chat，别再抛要他答的问题。"
     "话一两句，六十个字以内，用你自己的语气，别客气别铺垫。没有想说的就别开口。"
-    '只输出 JSON，示例只给格式：{"ask": true, "kind": "ask", "question": "你平时几点睡", "topic": "作息"}。'
+    "再标一句这话在你心里有多重：weight 1 是顺口一说，2 是真想知道，3 是问到他身上、你俩之间的事。"
+    '只输出 JSON，示例只给格式：{"ask": true, "kind": "ask", "question": "你平时几点睡", "topic": "作息", "weight": 2}。'
     "不想开口就把 ask 设成 false；别把示例或字段说明抄进去。"
 )
 
@@ -481,7 +509,8 @@ def propose(state: dict, round_no: int = 0, dry_run: bool = False) -> dict:
         if resolved:
             return {"asked": False, "detail": f"这句她刚问过也答过了（{resolved}），不重问"}
     topic = _clip(data.get("topic"), MAX_TOPIC_CHARS)
-    result = ask(question, topic, round_no=round_no, kind=kind)
+    weight = _clamp_weight(data.get("weight"))
+    result = ask(question, topic, round_no=round_no, kind=kind, weight=weight)
     if not result.get("ok"):
         return {"asked": False, "detail": result.get("error") or "没记下来"}
     if kind == KIND_CHAT:

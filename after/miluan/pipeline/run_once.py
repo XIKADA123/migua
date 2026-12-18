@@ -254,7 +254,9 @@ def _read_answer(record: dict, state: dict, round_no: int) -> dict:
 
     verdict = judged["verdict"]
     reply = judged["reply"]
-    delta = answers.trust_delta(verdict, state.get("personality") or {})
+    # 她多当真，看这句话在她心里有多重，而不是看它走哪条通道
+    weight = questions.weight_of(questions.get(str(record.get("question_id") or "")) or {})
+    delta = answers.trust_delta(verdict, state.get("personality") or {}, weight)
     trust_now = stats_rules.trust_of(state)
     belief = answers.belief_of(trust_now + delta)
     landed = None
@@ -393,7 +395,7 @@ def step_question(diet: dict, dry_run: bool, context: dict | None = None, round_
         label,
         round_no,
         note=str(record.get("question") or "")[:200],
-        extra={"question_id": record.get("id"), "topic": record.get("topic")},
+        extra={"question_id": record.get("id"), "topic": record.get("topic"), "weight": questions.weight_of(record)},
     )
     return {"step": "question", "detail": result["detail"], "asked": True, "count": 1, "raw": record}
 
