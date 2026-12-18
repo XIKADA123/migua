@@ -1,12 +1,17 @@
 # 觅食渠道模板：照这个样子复制成 channels.local.yaml 再填自己的源
-# channels.local.yaml 不进仓库，抓取源和检索口都只留在这台机器上
+# channels.local.yaml 不进仓库，抓取源、检索口和链接模板都只留在这台机器上
 sources:
   - name: 示例源
     url: https://example.com/feed
 
 # 检索口：不填的那一口直接跳过，不拿仓库里的默认地址顶上
+# hn 收 JSON 结果；wiki_zh / wiki_en 收能按 pageid 回查地址的 JSON 接口；so 收网页结果
 search:
   hn: ""
   wiki_zh: ""
   wiki_en: ""
   so: ""
+
+# 条目链接模板：{id} 会被换成条目自己的编号；不填就跳过没有直接链接的条目
+links:
+  hn_item: ""

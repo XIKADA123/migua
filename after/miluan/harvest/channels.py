@@ -50,3 +50,9 @@ def search(name: str) -> str:
     if not value.startswith(("http://", "https://")):
         return ""
     return value
+
+
+def link(name: str) -> str:
+    """条目链接模板（带 {id}）：代码里不写任何站名，没配就返回空串，调用方跳过这一条。"""
+    value = str((_read().get("links") or {}).get(name) or "").strip()
+    return value if value.startswith(("http://", "https://")) else ""

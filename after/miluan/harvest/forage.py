@@ -132,7 +132,9 @@ def _hn_entries(interest: dict, timeout: int, fetched_at: str, limit: int) -> li
         title = clean_text(str(hit.get("title") or ""))
         link = str(hit.get("url") or "").strip()
         if not link and hit.get("objectID"):
-            link = f"https://news.ycombinator.com/item?id={hit['objectID']}"
+            # 条目地址用本地模板拼，代码里不写站名；没配模板就跳过这条
+            template = channels.link("hn_item")
+            link = template.replace("{id}", str(hit["objectID"])) if template else ""
         if title and link:
             entries.append(
                 _attachment(interest, title, link, clean_text(str(hit.get("story_text") or "")), str(hit.get("created_at") or ""), fetched_at)
@@ -155,16 +157,40 @@ def _wiki_entries(interest: dict, timeout: int, fetched_at: str, limit: int, lan
     except Exception as exc:
         log.warning("主动搜索维基「%s」失败：%s", query, exc)
         return []
+    hits = [hit for hit in ((data.get("query") or {}).get("search") or [])[:limit] if isinstance(hit, dict)]
+    # 条目地址问检索口自己的接口要，代码里不写站名；要不着的这条就跳过
+    links = _wiki_links(url, hits, timeout)
     entries = []
-    for hit in ((data.get("query") or {}).get("search") or [])[:limit]:
-        if not isinstance(hit, dict):
-            continue
+    for hit in hits:
         title = clean_text(str(hit.get("title") or ""))
-        pageid = hit.get("pageid")
-        link = f"https://zh.wikipedia.org/?curid={pageid}" if pageid else ""
+        link = links.get(str(hit.get("pageid") or ""), "")
         if title and link:
             entries.append(_attachment(interest, title, link, clean_text(str(hit.get("snippet") or "")), "", fetched_at))
     return entries
+
+
+def _wiki_links(url: str, hits: list[dict], timeout: int) -> dict:
+    ids = [str(hit.get("pageid")) for hit in hits if hit.get("pageid")]
+    if not ids:
+        return {}
+    params = urllib.parse.urlencode(
+        {"action": "query", "format": "json", "prop": "info", "inprop": "url", "pageids": "|".join(ids)}
+    )
+    try:
+        body = _fetch_body(f"{url}?{params}", timeout)
+        data = json.loads(body.decode("utf-8", "replace"))
+    except Exception as exc:
+        log.warning("取条目地址失败：%s", exc)
+        return {}
+    pages = (data.get("query") or {}).get("pages") or {}
+    out = {}
+    for page in pages.values() if isinstance(pages, dict) else []:
+        if not isinstance(page, dict) or page.get("pageid") is None:
+            continue
+        full = str(page.get("fullurl") or "").strip()
+        if full.startswith(("http://", "https://")):
+            out[str(page["pageid"])] = full
+    return out
 
 
 _SO_HEAD_RE = re.compile(r'<h3[^>]*class="res-title"[^>]*>([\s\S]*?)</h3>')
