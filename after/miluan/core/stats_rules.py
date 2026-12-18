@@ -36,8 +36,8 @@ TRUST_MAX_DELTA = 6
 # 粮仓：觅食找到的东西先存进来，饿了才吃；上限 160 = 两天口粮
 PANTRY_INITIAL = 0
 PANTRY_CAP = 160
-# 每登记 1 条新条目入库 4 份；吃 1 份回 1 点饱腹，吃存粮不额外增加疲惫
-PANTRY_PER_FORAGE = 4
+# 每登记 1 条新条目入库 8 份（一条内容顶一顿）；吃 1 份回 1 点饱腹，吃存粮不额外增加疲惫
+PANTRY_PER_FORAGE = 8
 PANTRY_EAT_THRESHOLD = 55
 PANTRY_EAT_TARGET = 85
 
@@ -96,12 +96,14 @@ def _resolve_mood_conflicts(deltas: dict) -> dict:
     return out
 
 # 醒着：饱腹会掉、专注慢慢回来，疲惫不会自己降；睡着才回疲惫，饱腹掉得慢一半
-STATUS_DECAY_AWAKE = {"satiety": -4, "focus": 6}
-STATUS_DECAY_SLEEP = {"satiety": -2, "fatigue": -5, "focus": 6}
+# 饱腹主要随时间长，不该被“读了多少”吃掉：一天醒 16 小时掉 32、睡 8 小时掉 8，五条内容就补得回来
+STATUS_DECAY_AWAKE = {"satiety": -2, "focus": 6}
+STATUS_DECAY_SLEEP = {"satiety": -1, "fatigue": -6, "focus": 6}
 
 # 事件类型 → 每单位剂量的变化量；capacity 展示的代价与 record 记账都走 unit_deltas，同一套数
 RULES = {
-    "read": {"status": {"fatigue": 4, "focus": -3, "satiety": -2}},
+    # 读一块只掉一点饱腹：读书费神不假，但一天读几十块也不该把口粮吃光，饿靠时间慢慢来
+    "read": {"status": {"fatigue": 3, "focus": -3, "satiety": -1}},
     # 觅食只把吃的搬进粮仓，不会当场变饱；饿不饿由吃存粮决定
     "forage": {"status": {"fatigue": 1, "focus": -0.3}, "pantry": PANTRY_PER_FORAGE},
     "eat": {"status": {"satiety": 1}, "pantry": -1},

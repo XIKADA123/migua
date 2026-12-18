@@ -53,10 +53,10 @@ def evaluate(state: dict, chunk_chars: int = 1500) -> dict:
     opn = _ratio(personality.get("openness"))
     stub = _ratio(personality.get("stubbornness"))
 
-    # 疲惫门控：70 起只剩吃和睡，85 起只睡；粮仓见底且饱腹为 0 时留一条应急觅食
+    # 疲惫门控：70 起只剩吃和睡，85 起只睡；饿了又没存粮时，累也算例外，不然只能干等饿死
     gate = stats_rules.fatigue_gate(state)
     pantry = stats_rules.pantry_of(state)
-    starving = int(status.get("satiety") or 0) <= 0 and pantry <= 0
+    hungry = int(status.get("satiety") or 0) < stats_rules.PANTRY_EAT_THRESHOLD and pantry <= 0
 
     reasons = _critical_reasons(status)
     if gate == "deep":
@@ -87,11 +87,11 @@ def evaluate(state: dict, chunk_chars: int = 1500) -> dict:
         read_chunks = 0
         extract_items = 0
         compile_pages = 0
-    if "力竭" in reasons or gate != "ok":
+    if ("力竭" in reasons or gate != "ok") and not hungry:
         forage_items = 0
-    if starving and gate != "ok":
-        # 又累又饿、粮仓见底：准她只出门抓一两条，抓到就得回去睡
-        forage_items = 2
+    if hungry:
+        # 饿了、粮仓又空：准她出门抓三条，抓到先吃，吃完再睡
+        forage_items = max(forage_items, 3)
 
     limits = {
         "read_chars": max(0, read_chars),

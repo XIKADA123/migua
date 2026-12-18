@@ -544,13 +544,14 @@ class PathTests(unittest.TestCase):
         self.assertEqual(eat.get("pantry"), -1)
 
     def test_23_decay_only_recovers_fatigue_asleep(self):
+        # 断言跟着规则走，不锁死某个数字：调平衡时只改 stats_rules
         awake = stats_rules.compute_decay(4, sleeping=False)
         sleep = stats_rules.compute_decay(4, sleeping=True)
-        self.assertEqual(awake.get("satiety"), -16)
+        self.assertEqual(awake.get("satiety"), 4 * stats_rules.STATUS_DECAY_AWAKE["satiety"])
         self.assertNotIn("fatigue", awake)
-        self.assertEqual(sleep.get("satiety"), -8)
-        self.assertEqual(sleep.get("fatigue"), -20)
-        self.assertEqual(sleep.get("focus"), 24)
+        self.assertEqual(sleep.get("satiety"), 4 * stats_rules.STATUS_DECAY_SLEEP["satiety"])
+        self.assertEqual(sleep.get("fatigue"), 4 * stats_rules.STATUS_DECAY_SLEEP["fatigue"])
+        self.assertEqual(sleep.get("focus"), 4 * stats_rules.STATUS_DECAY_SLEEP["focus"])
 
     def test_24_pantry_projection_is_capped(self):
         state = stats_rules.project([{"deltas": {"pantry": 400}}])
@@ -565,10 +566,10 @@ class PathTests(unittest.TestCase):
         stats_rules.STATE_LOCK = self.tmp / "state.lock"
         stats_rules.record("forage", "觅食完成", 1, dose=30)
         before = stats_rules.load_state()
-        self.assertEqual(before["pantry"], 120)
+        self.assertEqual(before["pantry"], stats_rules.PANTRY_CAP)
         self.assertEqual(before["status"]["satiety"], 60)
         # 饱腹 55 才开始吃，目标 85：先饿下去，再看它吃到哪
-        stats_rules.record("read", "读一段", 1, dose=3)
+        stats_rules.record("read", "读一段", 1, dose=6)
         event = stats_rules.auto_eat(1)
         self.assertIsNotNone(event)
         self.assertEqual(event["dose"], 31)
@@ -579,7 +580,7 @@ class PathTests(unittest.TestCase):
         )
         after = stats_rules.load_state()
         self.assertEqual(after["status"]["satiety"], 85)
-        self.assertEqual(after["pantry"], 89)
+        self.assertEqual(after["pantry"], stats_rules.PANTRY_CAP - 31)
         self.assertIsNone(stats_rules.auto_eat(1))
 
     def test_25b_mood_decays_by_half_life(self):
@@ -627,7 +628,7 @@ class PathTests(unittest.TestCase):
         starve = capacity.evaluate(
             {"status": {"satiety": 0, "fatigue": 90, "focus": 80}, "personality": personality, "pantry": 0}
         )
-        self.assertEqual(starve["limits"]["forage_items"], 2)
+        self.assertEqual(starve["limits"]["forage_items"], 3)
 
     def test_27_meta_decision_sees_pantry_and_gate(self):
         payload = meta_decide.build_input(
@@ -640,7 +641,8 @@ class PathTests(unittest.TestCase):
         from miluan.server import nightwatch
 
         hours = nightwatch._sleep_hours({"satiety": 80, "fatigue": 70, "focus": 40}, {})
-        self.assertAlmostEqual(hours, 9.0, places=2)
+        expected = (70 - stats_rules.FATIGUE_WAKE) / -stats_rules.STATUS_DECAY_SLEEP["fatigue"]
+        self.assertAlmostEqual(hours, expected, places=2)
 
     def test_29_rest_band_wakes_once_for_food(self):
         from miluan.server import nightwatch
@@ -674,8 +676,9 @@ class PathTests(unittest.TestCase):
 
         updated = (datetime.now().astimezone() - timedelta(hours=1)).isoformat(timespec="seconds")
         left = nightwatch._sleep_seconds_left(95, updated)
-        # 95 → 25 要 14 小时，已经过了 1 小时，还剩约 13 小时
-        self.assertAlmostEqual(left / 3600, 13.0, delta=0.02)
+        # 95 → 25 按睡眠恢复速率算，已经过了 1 小时，剩的跟着规则走
+        total = (95 - stats_rules.FATIGUE_WAKE) / -stats_rules.STATUS_DECAY_SLEEP["fatigue"]
+        self.assertAlmostEqual(left / 3600, total - 1, delta=0.02)
         self.assertIsNone(nightwatch._sleep_seconds_left(95, None))
         self.assertEqual(nightwatch._sleep_seconds_left(20, updated), 0)
 
@@ -816,8 +819,8 @@ class PathTests(unittest.TestCase):
                  mock.patch.object(forage, "iter_entries", return_value=iter(entries)):
                 return run_once.step_forage(diet, False, {}, round_no)
 
-        self.assertEqual(run(starve, 1)["count"], 2)  # 饿透：绕开待读名额
-        self.assertEqual(len(tasks.load()), tasks.MAX_PENDING + 2)
+        self.assertEqual(run(starve, 1)["count"], 3)  # 饿着出门：绕开待读名额
+        self.assertEqual(len(tasks.load()), tasks.MAX_PENDING + 3)
         self.assertEqual(run(fed, 2)["count"], 0)  # 不饿：照旧受上限约束
 
 

@@ -129,9 +129,9 @@ def step_forage(diet: dict, dry_run: bool, context: dict | None = None, round_no
         | {str(task.get("link") or "") for task in task_store.load()}
         | wiki_compile.compiled_links()
     )
-    # 饿透且粮仓见底：待读名额不该把她饿死。抓到先登记，下一轮 auto_eat 才吃得上
+    # 饿了又没存粮：待读名额不该把她饿死，抓到先登记，下一轮 auto_eat 才吃得上
     starving = (
-        int((state.get("status") or {}).get("satiety") or 0) <= 0
+        int((state.get("status") or {}).get("satiety") or 0) < stats_rules.PANTRY_EAT_THRESHOLD
         and stats_rules.pantry_of(state) <= 0
     )
     entries = list(islice(forage.iter_entries(diet, depth, interests, skip_links=seen), cap_items))
