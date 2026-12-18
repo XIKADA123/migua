@@ -282,6 +282,15 @@ const pendingFollowup = computed(() => {
   return replied ? null : last;
 });
 
+// 她刚接了话、还在等你回：这一句当然算接上一次，不用你自己去拨那个按钮
+watch(
+  pendingFollowup,
+  (row) => {
+    if (row) topicMode.value = "continue";
+  },
+  { immediate: true },
+);
+
 const answerMode = computed(() => Boolean(answeringQuestion.value?.id));
 const overLimit = computed(
   () => question.value.length > (answerMode.value ? MAX_ANSWER_CHARS : MAX_QUESTION_CHARS),

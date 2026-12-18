@@ -85,6 +85,11 @@ export function buildTurns(messages, followups = []) {
       if (home) {
         home.assistants.push(row);
         home.endIndex = index;
+        // 她这句接话是这一轮真正说到的最后一句：接上一次的窗口和峰宽都从它算起
+        if (row.ts >= home.end) {
+          home.end = row.ts;
+          home.endTs = row.tsRaw;
+        }
         if (row.sources) home.sources.push(...row.sources);
         return;
       }
@@ -279,7 +284,9 @@ export function buildTopics(turns) {
   for (const turn of turns) {
     const text = normalize(turn.userText);
     const prevTurn = current ? current.turns[current.turns.length - 1] : null;
-    const merge = Boolean(current && sameTopic(prevTurn, turn));
+    // 我按「接上一次」发的话带着话题名：那就是明说要接着聊，隔多久都并回这一段
+    const picked = String(turn.topic || "").trim();
+    const merge = Boolean(current && (picked || sameTopic(prevTurn, turn)));
 
     if (!merge) {
       current = {
