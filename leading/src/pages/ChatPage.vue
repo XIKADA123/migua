@@ -12,7 +12,8 @@ import { buildTurns, clockStamp, layoutTrace } from "../lib/trace";
 import { visitsForTopic } from "../lib/traceLife";
 import "../styles/trace.css";
 
-const MAX_QUESTION_CHARS = 500;
+// 闲聊和作答同一个上限：真闲聊不会打五百字
+const MAX_QUESTION_CHARS = 200;
 // 回答她的问题走 answers 账本，后端上限 200 字，前端提前拦住
 const MAX_ANSWER_CHARS = 200;
 
