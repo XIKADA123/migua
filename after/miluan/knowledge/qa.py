@@ -182,18 +182,32 @@ def _sources(pages: list[dict]) -> list[str]:
     return sources
 
 
-def _answer(question: str, topic: str = "", reply_to: str = "", reply_ts: str = "") -> dict:
+def _remember(question: str, text: str, *, topic: str = "", reply_to: str = "", reply_ts: str = "") -> None:
+    """没能好好接上也要留痕：你那句照样记，她那句就记当场的回话，
+    别一边把你的话弄丢、一边在她算完之后悄悄补一轮你根本没看见的对话。"""
+    chat_memory.append("user", question, reply_to=reply_to, reply_ts=reply_ts, topic=topic)
+    chat_memory.append("assistant", text)
+
+
+def _answer(
+    question: str,
+    topic: str = "",
+    reply_to: str = "",
+    reply_ts: str = "",
+    task: dict | None = None,
+) -> dict:
     pages = pick_pages(question, topic, reply_to)
     text = llm_pool.chat(
         voice.build(question, pages, chat_memory.context(), topic, reply_to),
         temperature=0.75,
     )
-    if not text:
-        text = llm_pool.BUSY_REPLY
-    if text != llm_pool.BUSY_REPLY:
+    if text and text != llm_pool.BUSY_REPLY:
         text = tidy_reply(text, voice.body_state()["limit"])
-        chat_memory.append("user", question, reply_to=reply_to, reply_ts=reply_ts, topic=topic)
-        chat_memory.append("assistant", text)
+    else:
+        text = llm_pool.BUSY_REPLY
+    # 前端已经按“没发出去”收场（等超时），这条作废：算完也不补记
+    if not (task and task.get("abandoned")):
+        _remember(question, text, topic=topic, reply_to=reply_to, reply_ts=reply_ts)
     return {"answer": text, "sources": _sources(pages), "hits": sum(page["hits"] for page in pages)}
 
 
@@ -215,9 +229,18 @@ def _worker_loop() -> None:
                 task.get("topic", ""),
                 task.get("reply_to", ""),
                 task.get("reply_ts", ""),
+                task,
             )
         except Exception:
             log.exception("问答执行失败")
+            if not task.get("abandoned"):
+                _remember(
+                    task["question"],
+                    llm_pool.BUSY_REPLY,
+                    topic=task.get("topic", ""),
+                    reply_to=task.get("reply_to", ""),
+                    reply_ts=task.get("reply_ts", ""),
+                )
             task["result"] = {"answer": llm_pool.BUSY_REPLY, "sources": [], "hits": 0}
         finally:
             task["done"].set()
@@ -269,9 +292,13 @@ def ask(
     try:
         TASKS.put(task, timeout=QUEUE_PUT_SECONDS)
     except queue.Full:
-        return {"answer": "问题有点多，先等我喘口气。", "sources": [], "hits": 0}
+        text = "问题有点多，先等我喘口气。"
+        _remember(question, text, topic=topic, reply_to=reply_to, reply_ts=reply_ts)
+        return {"answer": text, "sources": [], "hits": 0}
     if not task["done"].wait(wait_seconds):
-        return {"answer": llm_pool.BUSY_REPLY, "sources": [], "hits": 0}
+        # 前端会说“这句没送进去”，那就真的别记：她算完也不补
+        task["abandoned"] = True
+        return {"answer": llm_pool.BUSY_REPLY, "sources": [], "hits": 0, "abandoned": True}
     result = task["result"]
     # 只有真答上话才记 answer 事件，忙线/超时不算一次交流
     answer = str((result or {}).get("answer") or "")

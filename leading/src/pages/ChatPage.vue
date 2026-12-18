@@ -841,6 +841,15 @@ async function send() {
       }
       return;
     }
+    // 她那头等超时了：这句按“没送出去”收场，不留在对话里，也不写进记录
+    if (result?.abandoned) {
+      clearTyping();
+      live.value = null;
+      messages.value = messages.value.filter((row) => row !== asked);
+      awaiting.value = false;
+      notice.value = "这句没送进去，再说一次。";
+      return;
+    }
     awaiting.value = false;
     settleInitiative();
     refreshCurio();
