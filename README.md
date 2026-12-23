@@ -58,7 +58,7 @@ MILUAN_LLM_BATCH_MODEL=...
 MILUAN_LLM_BATCH_ENDPOINT=...
 ```
 
-换模型只改地址和两个模型名，代码不用动。
+换模型只改地址和模型名，代码不用动。
 
 前端：
 

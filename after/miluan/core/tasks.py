@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import tempfile
+import uuid
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -37,7 +38,8 @@ def _empty() -> dict:
 
 
 def _new_id() -> str:
-    return f"t_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:-3]}"
+    # 同一毫秒批量登记时时间戳会重复，补一段随机后缀，免得多条任务共用一个 id 后互相覆盖
+    return f"t_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:-3]}_{uuid.uuid4().hex[:6]}"
 
 
 def _read() -> dict:
@@ -163,6 +165,28 @@ def register_entries(
     if dry_run and fresh:
         log.info("dry-run：将登记 %d 个任务，不写账本", len(fresh))
     return fresh
+
+
+def ensure_unique_ids() -> int:
+    """旧账本里同一毫秒登记的任务可能共用 id；给重复的后项换新 id，保住各自进度。"""
+    with _locked():
+        data = _read()
+        tasks = data.get("tasks") or []
+        seen = set()
+        changed = 0
+        for task in tasks:
+            task_id = str(task.get("id") or "")
+            if not task_id or task_id in seen:
+                fresh = _new_id()
+                while fresh in seen:
+                    fresh = _new_id()
+                task["id"] = fresh
+                changed += 1
+            seen.add(str(task.get("id")))
+        if changed:
+            _write(data)
+            log.warning("修复 %d 条重复任务 id", changed)
+        return changed
 
 
 def _find(tasks: list[dict], task_id: str) -> dict | None:

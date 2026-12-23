@@ -9,7 +9,7 @@
 | `miluan/server/` | Flask 接口（`api.py`）与守夜调度（`nightwatch.py`） |
 | `miluan/pipeline/` | 一轮编排 `run_once.py`、读任务 `work.py` |
 | `miluan/harvest/` | 觅食：好奇、检索、正文、筛选、打分、元决策、队列与恢复 |
-| `miluan/knowledge/` | 知识：问答、语气、编译、页面读写、回看、接话、留言、批注 |
+| `miluan/knowledge/` | 知识：认知账本（概念卡、命题版本链、数值判决 `knowledge_store.py`/`claims.py`/`judge.py`）、问答、语气、编译、页面读写、回看、接话、留言、批注 |
 | `miluan/core/` | 基础设施：路径、配置、进度、属性规则、可行集、任务账本、活动簿 |
 | `miluan/llm/` | 模型接入：凭据池 `llm_pool`、`batch_api` |
 | `miluan/output/` | 产出：日报、导出、状态重建 |
@@ -21,7 +21,8 @@
 | `runtime/ledger/` | 追加事实：`events.jsonl`、`activity.jsonl`、`decisions.jsonl`、`curiosity.jsonl`、对话与回看账本、`queue.json` |
 | `runtime/logs/` | `miluan.log` |
 | `runtime/reports/` | 每日日报 `YYYY-MM-DD.json` |
-| `runtime/wiki/` | 编译后的知识页面 |
+| `runtime/knowledge/` | 认知账本：`events.jsonl` 为唯一事实（命题、证据、改口、判决留痕），`concepts/*.json` 为可重建的概念卡投影 |
+| `runtime/wiki/` | 编译产出的可读知识页视图，内容来自认知账本与编译结果，供人翻看 |
 | `runtime/batch/` | Batch 请求、结果与抓取原始条目 |
 | `runtime/diet_history/` | 食谱变更历史 |
 | `runtime/locks/` | 所有 `.lock` |

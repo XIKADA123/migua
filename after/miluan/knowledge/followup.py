@@ -11,7 +11,7 @@ from miluan.harvest import curiosity
 from miluan.knowledge import qa
 from miluan.knowledge import chat_memory
 from miluan.knowledge import questions
-from miluan.knowledge.voice import PERSONA
+from miluan.knowledge.voice import PERSONA, judgment_note
 from miluan.llm import llm_pool
 
 log = logging.getLogger("followup")
@@ -130,7 +130,11 @@ def run(dry_run: bool = False) -> dict:
             lines.append(f"你最近在想：{thought}")
         probe = str(last_user.get("content") or "")
         for page in qa.rank_pages(qa.load_pages(), probe, qa.min_confidence())[:2]:
-            lines.append(f"你翻到过：{page['body'][:200]}")
+            snippet = "；".join(page.get("snippets") or []) or str(page.get("body") or "")
+            lines.append(f"你翻到过：{snippet[:200]}")
+        judged = judgment_note(qa.pick_judgments(probe)[:2])
+        if judged:
+            lines.append(judged)
     except Exception as exc:
         log.debug("接话上下文缺一块：%s", exc)
     lines.append("你现在想不想再接着说一句？如果要接，就接上面这条线，别另起一个不相干的话题。")

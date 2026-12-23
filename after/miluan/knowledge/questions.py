@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import tempfile
+import uuid
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -84,7 +85,7 @@ def _empty() -> dict:
 
 
 def _new_id() -> str:
-    return f"q_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:-3]}"
+    return f"q_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:-3]}_{uuid.uuid4().hex[:6]}"
 
 
 def _clip(value, size: int) -> str:
@@ -492,11 +493,23 @@ def recent_thread(limit_questions: int = 6, limit_chat: int = 8, limit_facts: in
     except Exception:
         pass
     try:
+        from miluan.knowledge import long_memory
+
+        inner = long_memory.prompt_note(4)
+        if inner:
+            lines.append("你自己沉淀下来的：" + inner)
+    except Exception:
+        pass
+    try:
         facts = answers.memory_facts() or []
         for fact in facts[-limit_facts:]:
             text = str(fact.get("text") or "")
+            query = str(fact.get("query") or "").strip()
             if text:
-                lines.append(f"你记着：{text[:80]}")
+                if query:
+                    lines.append(f"你问过「{query[:60]}」，你记着：{text[:80]}")
+                else:
+                    lines.append(f"你记着：{text[:80]}")
     except Exception:
         pass
     return lines

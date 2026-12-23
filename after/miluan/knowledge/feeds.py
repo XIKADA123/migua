@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import tempfile
+import uuid
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -70,7 +71,7 @@ def _empty() -> dict:
 
 
 def _new_id() -> str:
-    return f"f_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:-3]}"
+    return f"f_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:-3]}_{uuid.uuid4().hex[:6]}"
 
 
 def _read() -> dict:
@@ -288,6 +289,50 @@ def _load_json(text: str) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+MAX_COMMENT_TRIES = 3
+
+
+def _comment_retry(feed: dict, round_no: int) -> None:
+    """短评没说出来：留一次重试机会，连续三次还不行就收口成“读完了”，别一直卡在 taken。"""
+    tries = int(feed.get("comment_tries") or 0) + 1
+    if tries >= MAX_COMMENT_TRIES:
+        mark(
+            feed["id"],
+            STATUS_DONE,
+            round_no=round_no,
+            action="done",
+            note="读完了，短评没说出来",
+            comment_tries=tries,
+        )
+    else:
+        mark(
+            feed["id"],
+            None,
+            round_no=round_no,
+            action="retry",
+            note="短评没说出来，下次再试",
+            comment_tries=tries,
+        )
+    return None
+
+
+def comment_pending(round_no: int) -> int:
+    """读完后短评没落下的（模型失败 / 正文丢失）在下一轮补上；三次失败就收口，不留悬空 taken。"""
+    handled = 0
+    for feed in load():
+        if feed.get("status") != STATUS_TAKEN:
+            continue
+        task = next((item for item in task_store.load() if item.get("id") == feed.get("task_id")), None)
+        if task is None or task.get("stage") == task_store.STAGE_FAILED:
+            mark(feed["id"], STATUS_DONE, round_no=round_no, action="done", note="这条没读成，没留下什么")
+            handled += 1
+            continue
+        if task.get("stage") in (task_store.STAGE_READY, task_store.STAGE_DONE):
+            comment_on(feed["id"], task["id"], round_no)
+            handled += 1
+    return handled
+
+
 def comment_on(feed_id: str, task_id: str, round_no: int) -> str | None:
     """切块全部读完才评：一次小模型调用同时给短评和“合不合口”，别对没读的链接瞎说。"""
     feed = get(feed_id)
@@ -314,11 +359,11 @@ def comment_on(feed_id: str, task_id: str, round_no: int) -> str | None:
         data = _load_json(raw) or {}
     except Exception as exc:
         log.warning("投喂短评失败：%s", exc)
-        return None
+        return _comment_retry(feed, round_no)
 
     comment = _clip(data.get("comment"), MAX_COMMENT_CHARS)
     if not comment:
-        return None
+        return _comment_retry(feed, round_no)
     like = data.get("like") is True
     mark(
         feed_id,

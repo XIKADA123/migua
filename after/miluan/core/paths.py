@@ -11,6 +11,8 @@ LEDGER_DIR = RUNTIME / "ledger"
 LOGS_DIR = RUNTIME / "logs"
 REPORTS_DIR = RUNTIME / "reports"
 WIKI_DIR = RUNTIME / "wiki"
+# 认知账本：追加式事件日志为唯一事实，概念卡是它的投影；wiki 只是给人看的可读视图
+KNOWLEDGE_DIR = RUNTIME / "knowledge"
 BATCH_DIR = RUNTIME / "batch"
 CORPUS_DIR = RUNTIME / "corpus"
 DIET_HISTORY_DIR = RUNTIME / "diet_history"
@@ -63,6 +65,7 @@ def ensure_runtime() -> None:
         LOGS_DIR,
         REPORTS_DIR,
         WIKI_DIR,
+        KNOWLEDGE_DIR,
         BATCH_DIR,
         CORPUS_DIR,
         DIET_HISTORY_DIR,

@@ -21,10 +21,12 @@ from miluan.knowledge import visit
 from miluan.knowledge import followup
 from miluan.knowledge import feeds
 from miluan.knowledge import answers
+from miluan.knowledge import knowledge_store
 from miluan.knowledge import questions
 from miluan.knowledge import knock
 from miluan.knowledge import looks
 from miluan.knowledge import keeper_notes
+from miluan.knowledge import long_memory
 from miluan.knowledge import invite
 from miluan.knowledge import topic_title
 from miluan.harvest import curiosity
@@ -268,6 +270,24 @@ def api_events():
 def api_wiki():
     pages = _wiki_pages()
     return jsonify({"total": len(pages), "pages": pages})
+
+
+@app.get("/api/knowledge")
+def api_knowledge():
+    # 认知账本：概念卡、命题版本链与最近判决留痕；wiki 只是给人看的可读视图
+    raw = request.args.get("limit", default=60, type=int)
+    limit = max(1, min(500, raw))
+    base_dir = knowledge_store.knowledge_dir_for(WIKI_DIR)
+    concepts = knowledge_store.list_concepts(base_dir=base_dir)
+    events = knowledge_store.read_events(base_dir=base_dir)
+    return jsonify(
+        {
+            "total": len(concepts),
+            "concepts": concepts,
+            "events_total": len(events),
+            "events": events[-limit:],
+        }
+    )
 
 
 @app.get("/api/curiosity")
@@ -570,7 +590,7 @@ def api_feed_remove(feed_id: str):
 
 @app.get("/api/memory")
 def api_memory():
-    long_term = _read_json(MEMORY_PATH, None)
+    long_term = long_memory.view()
     limit = request.args.get("limit", default=8, type=int)
     limit = max(1, min(50, limit))
     short_term = activity.recent(limit)

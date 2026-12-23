@@ -368,9 +368,27 @@ def operations_note(question: str = "") -> str:
     names = "、".join(str(row.get("name") or "") for row in reached if isinstance(row, dict) and row.get("name"))
     if names:
         lines.append("已经到过的成长节点：" + _clip(names, 160))
+    try:
+        from miluan.knowledge import long_memory
+
+        inner = long_memory.prompt_note(6)
+        if inner:
+            lines.append("你自己沉淀下来的：" + inner)
+    except Exception:
+        pass
     memory = _read_json(paths.MEMORY_PATH, None)
     if isinstance(memory, dict) and memory:
-        lines.append("更早记下的：" + _clip(json.dumps(memory, ensure_ascii=False), 500))
+        facts = []
+        for row in memory.get("facts") or []:
+            if not isinstance(row, dict):
+                continue
+            text = str(row.get("text") or "").strip()
+            if not text:
+                continue
+            query = str(row.get("query") or "").strip()
+            facts.append(f"你问「{_clip(query, 40)}」→ {text}" if query else text)
+        if facts:
+            lines.append("据养育人说、你记着的：" + _clip("；".join(facts[-4:]), 500))
     return "\n".join(lines)
 
 
@@ -399,15 +417,78 @@ def interest_note(question: str, pages: list[dict], extra: str = "") -> str:
     return (thought + ("：" + topics if topics else ""))[:80]
 
 
+def _source_label(evidence: list[dict]) -> str:
+    labels = []
+    for item in evidence or []:
+        source = str((item or {}).get("source") or "").strip()
+        if not source:
+            continue
+        if source.startswith("keeper://answer/"):
+            source = "养育人说的"
+        elif source.startswith("http"):
+            source = "看过的原文"
+        if source not in labels:
+            labels.append(source)
+    return labels[0] if labels else "旧记录"
+
+
+def judgment_note(judgments: list[dict]) -> str:
+    if not judgments:
+        return ""
+    lines = []
+    for item in judgments:
+        concept = str(item.get("concept") or "这件事").strip()
+        slot = str(item.get("slot") or "").strip()
+        status = str(item.get("status") or "unverified")
+        primary = item.get("primary") or {}
+        statement = str(primary.get("statement") or "").strip()
+        alternatives = [str((alt or {}).get("statement") or "").strip() for alt in item.get("alternatives") or []]
+        alternatives = [alt for alt in alternatives if alt]
+        label = f"「{concept}」{('（' + slot + '）') if slot else ''}"
+        if status == "settled":
+            lines.append(f"- {label}：已信定——{statement}（来源：{_source_label(item.get('evidence') or [])}）。可以照这个说结论并提来源。")
+        elif status == "leaning":
+            alt = alternatives[0] if alternatives else "还有别的说法"
+            lines.append(f"- {label}：倾向——{statement}；但另有说法：{alt}。说的时候要带上异说，别把倾向说死。")
+        elif status == "disputed":
+            parts = [statement] + alternatives
+            parts = [part for part in parts if part]
+            lines.append(f"- {label}：两说存疑——{'；'.join(parts)}。并列说，不硬选，别装作已经有结论。")
+        elif status == "deferred":
+            parts = [part for part in [statement] + alternatives if part]
+            hint = f"候选是：{'；'.join(parts)}" if parts else "还没有定论"
+            lines.append(f"- {label}：先搁置——{hint}。你此刻累或散，先不急着下结论，可以说还没细看、等缓过来再琢磨。")
+        else:
+            hint = f"手上只有没坐实的说法：{statement}" if statement else "你手上没有坐实的记录"
+            lines.append(f"- {label}：没定——{hint}。别硬编结论，没细看过就说没细看过。")
+        open_question = str(item.get("open_question") or "").strip()
+        if open_question:
+            lines.append(f"  你心里存着的疑问：{open_question}")
+    return (
+        "【你判过的】\n"
+        "下面是你按自己此刻的人格、信任和手上的证据现算出来的立场，说话不能越过它：\n"
+        + "\n".join(lines)
+    )
+
+
 def build(
     question: str,
     pages: list[dict],
     history: list[dict] | None = None,
     topic: str = "",
     reply_to: str = "",
+    judgments: list[dict] | None = None,
 ) -> list[dict]:
-    facts = "\n".join(f"- 《{page_title(page)}》：{page_gist(page)}" for page in pages)
+    fact_lines = []
+    for page in pages:
+        snippets = [str(item).strip() for item in page.get("snippets") or [] if str(item).strip()]
+        for snippet in snippets or [page_gist(page)]:
+            fact_lines.append(f"- 《{page_title(page)}》：{snippet}")
+    facts = "\n".join(fact_lines)
     blocks = ["【你记着的】\n" + (facts or "（这一问没有对得上的）")]
+    judged = judgment_note(judgments or [])
+    if judged:
+        blocks.append(judged)
 
     current = current_note()
     if current:
@@ -444,7 +525,12 @@ def build(
         how += PIVOT_HINT
     if topic:
         how += f" 他这句是在接你自己提过的「{topic}」，就着这件事说，别当没听见。"
-    if not pages:
+    if judgments:
+        how += (
+            " 【你判过的】里已信定的给结论并带来源；倾向的要带异说；两说存疑的并列说、不硬选；"
+            "先搁置或没定的别替它补结论，没细看过就说没细看过。"
+        )
+    if not pages and not judgments:
         if interest:
             how += " 这事你只在琢磨，还没弄懂：说还没弄明白，别替它补一句结论。"
         how += " 对得上的东西没有，就短说没细看过或不知道，别编。"

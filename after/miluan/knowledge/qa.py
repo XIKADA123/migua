@@ -12,6 +12,7 @@ from miluan.core import paths
 from miluan.core import progress_store
 from miluan.core import stats_rules
 from miluan.knowledge import chat_memory
+from miluan.knowledge import knowledge_store
 from miluan.knowledge import voice
 from miluan.llm import llm_pool
 from miluan.knowledge.wiki_page import read_frontmatter, strip_frontmatter
@@ -25,7 +26,7 @@ ANSWER_WAIT_SECONDS = 90
 
 EMPTY_QUESTION = "你还没开口呢，想聊什么？"
 
-# 检索：jieba 拆词命中 search_keywords，按 hits×confidence 排序取前三条；怎么开口交给 voice
+# 检索：按概念卡与关键词定位，判断结果交给 voice 开口
 _MARK_RE = re.compile(r"^\s*(?:[-*•]|\d+[.、)])\s*", re.M)
 _TAIL_PHRASES = (
     "希望对你有帮助", "还有什么想聊", "还有什么吗", "还有别的吗",
@@ -90,6 +91,7 @@ def load_pages() -> list[dict]:
                 "slug": path.stem,
                 "keywords": keywords,
                 "confidence": max(0.0, min(1.0, confidence)),
+                "last_updated": str(meta.get("last_updated") or ""),
                 "body": strip_frontmatter(path.read_text(encoding="utf-8")).strip(),
                 "source_links": [str(link).strip() for link in raw_links if str(link).strip()][:3],
             }
@@ -115,12 +117,13 @@ def min_confidence() -> float:
 
 
 def rank_pages(pages: list[dict], question: str, threshold: float) -> list[dict]:
+    # 读判决视图：先按概念卡/别名/关键词定位，定位不到再退回知识页关键词
     word_set = set(query_words(question))
     if not word_set:
         return []
 
     scored = []
-    for page in pages:
+    for page in pages or []:
         if page["confidence"] < threshold:
             continue
         hits = 0
@@ -151,6 +154,23 @@ def pick_pages(question: str, topic: str = "", reply_to: str = "") -> list[dict]
     return rank_pages(load_pages(), query, min_confidence())
 
 
+def pick_judgments(question: str, topic: str = "", reply_to: str = "", state: dict | None = None) -> list[dict]:
+    """读认知账本的判决视图：按概念/别名/关键词定位，取相关槽位；定位不到就空手。"""
+    probe = " ".join(part for part in (question, reply_to, topic) if str(part or "").strip())
+    if not probe.strip():
+        return []
+    try:
+        return knowledge_store.query(
+            probe,
+            base_dir=knowledge_store.knowledge_dir_for(WIKI_DIR),
+            state=state,
+            record=True,
+        )
+    except Exception:
+        log.warning("判决策略读取失败，本轮不用判决视图", exc_info=True)
+        return []
+
+
 def build_messages(
     question: str,
     pages: list[dict],
@@ -160,17 +180,23 @@ def build_messages(
     doing: str = "",
     loose: bool = False,
     reply_to: str = "",
+    judgments: list[dict] | None = None,
 ) -> list[dict]:
     # tone/loose 只为兼容旧调用，真正的语气和字数由 voice 按状态与问句类型定
-    return voice.build(question, pages, history, topic, reply_to)
+    return voice.build(question, pages, history, topic, reply_to, judgments=judgments)
 
 
-def _sources(pages: list[dict]) -> list[str]:
+def _sources(pages: list[dict], judgments: list[dict] | None = None) -> list[str]:
     sources = []
     for page in pages:
         for link in page["source_links"]:
             if link not in sources:
                 sources.append(link)
+    for item in judgments or []:
+        for evidence in item.get("evidence") or []:
+            source = str((evidence or {}).get("source") or "").strip()
+            if source and source not in sources:
+                sources.append(source)
     return sources
 
 
@@ -189,8 +215,9 @@ def _answer(
     task: dict | None = None,
 ) -> dict:
     pages = pick_pages(question, topic, reply_to)
+    judgments = pick_judgments(question, topic, reply_to)
     text = llm_pool.chat(
-        voice.build(question, pages, chat_memory.context(), topic, reply_to),
+        voice.build(question, pages, chat_memory.context(), topic, reply_to, judgments=judgments),
         temperature=0.75,
     )
     if text and text != llm_pool.BUSY_REPLY:
@@ -200,15 +227,20 @@ def _answer(
     # 前端已经按“没发出去”收场（等超时），这条作废：算完也不补记
     if not (task and task.get("abandoned")):
         _remember(question, text, topic=topic, reply_to=reply_to, reply_ts=reply_ts)
-    return {"answer": text, "sources": _sources(pages), "hits": sum(page["hits"] for page in pages)}
+    return {
+        "answer": text,
+        "sources": _sources(pages, judgments),
+        "hits": sum(page["hits"] for page in pages) + len(judgments),
+    }
 
 
 def preview(question: str) -> dict:
     pages = rank_pages(load_pages(), question, min_confidence())
+    judgments = pick_judgments(question)
     return {
-        "answer": f"（dry-run）命中 {len(pages)} 个片段，未调用模型。",
-        "sources": _sources(pages),
-        "hits": sum(page["hits"] for page in pages),
+        "answer": f"（dry-run）命中 {len(pages)} 页、{len(judgments)} 条判决，未调用模型。",
+        "sources": _sources(pages, judgments),
+        "hits": sum(page["hits"] for page in pages) + len(judgments),
     }
 
 
