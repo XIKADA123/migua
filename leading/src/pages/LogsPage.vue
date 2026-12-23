@@ -8,7 +8,7 @@ import { api } from "../lib/api";
 const lines = ref([]);
 const filter = ref("");
 const paused = ref(false);
-const error = ref("");
+const offline = ref(false);
 const loading = ref(true);
 const box = ref(null);
 let timer = 0;
@@ -47,10 +47,10 @@ async function refresh() {
   try {
     const data = await api.logs(300);
     lines.value = data.lines || [];
-    error.value = "";
+    offline.value = false;
     if (stick) scrollToLatest();
   } catch (err) {
-    error.value = `读取日志失败：${err.message}`;
+    offline.value = true;
   } finally {
     loading.value = false;
   }
@@ -91,9 +91,9 @@ onBeforeUnmount(() => clearInterval(timer));
       <button class="btn ghost" @click="refresh">刷新</button>
     </div>
 
-    <div v-if="error" class="error-banner">{{ error }}</div>
+    <div v-if="offline" class="empty-line">她不在。</div>
 
-    <transition name="pg-switch" mode="out-in">
+    <transition v-else name="pg-switch" mode="out-in">
       <PageLoader v-if="loading && !lines.length" variant="logs" key="loader" />
       <div v-else key="content" class="console-shell">
       <div class="console-bar">

@@ -8,7 +8,7 @@ import { useOrbitSweep } from "../lib/sweep";
 const PAGE_SIZE = 16;
 
 const payload = ref(null);
-const error = ref("");
+const offline = ref(false);
 const picked = ref("");
 const page = ref(0);
 const spin = ref(0);
@@ -200,11 +200,11 @@ async function refresh() {
   const keep = picked.value;
   try {
     payload.value = await api.curiosity(0);
-    error.value = "";
+    offline.value = false;
     if (page.value > pages.value - 1) page.value = pages.value - 1;
     picked.value = records.value.some((item) => item.ts === keep) ? keep : "";
   } catch (err) {
-    error.value = `读取探索记录失败：${err.message}`;
+    offline.value = true;
   } finally {
     finish();
   }
@@ -225,9 +225,9 @@ onMounted(() => {
       </template>
     </PageHead>
 
-    <div v-if="error" class="error-banner">{{ error }}</div>
+    <div v-if="revealing && offline" class="empty-line">她不在。</div>
 
-    <div v-if="revealing && !records.length" class="empty-line">还没想过什么。</div>
+    <div v-else-if="revealing && !records.length" class="empty-line">还没想过什么。</div>
 
     <div v-else class="curio-stage" :class="{ 'is-revealing': revealing }">
       <div class="curio-wheel" @wheel.prevent="onWheel">

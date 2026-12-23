@@ -1,0 +1,57 @@
+/* 响应式与减弱动效：必须最后加载 */
+@media (max-width: 1000px) {
+  .memory-layout, .live-split { grid-template-columns: 1fr; }
+  .menu { grid-template-columns: 1fr; }
+  .menu-side { display: none; }
+  .menu-item:nth-child(even), .menu-item:nth-child(3n) { padding-left: 0; }
+  .tape-deck { display: none; }
+  .tape-cols { grid-template-columns: 1fr; }
+  .memory-drawer { padding: 20px 24px 26px; max-height: 84vh; }
+  .curio-stage { grid-template-columns: 1fr; gap: 26px; }
+  .curio-wheel { max-width: 380px; }
+  .wiki-page { height: auto; }
+  .wiki-layout { flex: none; grid-template-columns: 1fr; min-height: 0; }
+  .wiki-side { height: auto; margin-right: 0; }
+  .wiki-list { flex: none; height: auto; max-height: 40vh; padding-right: 0; margin-right: 0; }
+  .wiki-read {
+    height: auto;
+    max-height: 56vh;
+    border-left: 0;
+    border-top: 1px solid var(--hair);
+    padding: 20px 0 0;
+  }
+  .wiki-split, .wiki-split-tip { display: none; }
+}
+
+@media (max-width: 760px) {
+  .topline { padding: 16px 20px; }
+  .clock { display: none; }
+  .corner-block.tl { top: 78px; left: 20px; }
+  .corner-block.tr { top: 74px; right: 20px; }
+  .corner-block.bl { bottom: 108px; left: 20px; gap: 12px; }
+  .corner-block.br { bottom: 20px; right: 20px; left: 20px; max-width: none; text-align: left; }
+  .scene-name { font-size: 30px; }
+  .scene-round { font-size: 58px; }
+  .scene-line { font-size: 12.5px; min-height: 52px; }
+  .vital { grid-template-columns: 66px 1fr 26px; gap: 10px; }
+  .scene-hint { display: none; }
+  .sheet-body { padding: 80px 20px 70px; }
+  .menu { padding: 90px 20px 40px; }
+  .menu-label { font-size: 40px; }
+  .event-row { grid-template-columns: 60px 1fr; }
+  .event-row .kind, .event-row .delta { display: none; }
+  .filter-input { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+}
+
+.pg-switch-enter-active,
+.pg-switch-leave-active {
+  transition: opacity 0.32s ease;
+}
+.pg-switch-enter-from,
+.pg-switch-leave-to {
+  opacity: 0;
+}

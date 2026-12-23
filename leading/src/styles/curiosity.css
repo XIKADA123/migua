@@ -1,0 +1,156 @@
+/* 歧路：轮盘、螺旋与阅读区 */
+.curio-stage {
+  display: grid; grid-template-columns: 460px minmax(0, 1fr); gap: 0 56px; align-items: center;
+  border-top: 1px solid var(--hair); padding-top: 24px; min-height: min(58vh, 560px);
+}
+.curio-wheel { position: relative; width: 100%; max-width: 500px; margin: 0 auto; }
+.wheel-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.wheel-ring { fill: none; stroke: var(--hair); stroke-width: 1; }
+.wheel-tick { stroke: var(--hair); stroke-width: 1; }
+.wheel-tick.is-long { stroke: var(--gold-dim); opacity: 0.5; }
+.wheel-tick-ring { transform-box: view-box; transform-origin: 160px 160px; transition: transform 0.55s cubic-bezier(0.22, 0.61, 0.36, 1); }
+.wheel-node { cursor: pointer; outline: none; }
+.wheel-node:focus-visible .node-halo { stroke: var(--gold); }
+.node-dot { fill: var(--gold); transition: fill 0.3s; }
+.wheel-node.active .node-dot { fill: var(--gold-bright); }
+.node-halo { fill: none; stroke: transparent; stroke-width: 1; transition: stroke 0.3s; }
+.wheel-node.active .node-halo { stroke: var(--gold); }
+.node-tick { stroke: var(--gold-dim); stroke-width: 1; opacity: 0.26; transition: opacity 0.3s, stroke 0.3s; }
+.wheel-node:hover .node-tick,
+.wheel-node:focus-visible .node-tick { stroke: var(--gold-dim); opacity: 0.6; }
+.wheel-node.active .node-tick { stroke: var(--gold); opacity: 0.85; }
+.node-label { fill: var(--dim); font-family: var(--mono); font-size: 10.5px; font-weight: 500; opacity: 0.72; transition: fill 0.3s, opacity 0.3s; }
+.wheel-node:hover .node-label,
+.wheel-node:focus-visible .node-label { fill: var(--text); opacity: 1; }
+.wheel-node.active .node-label { fill: var(--gold-bright); opacity: 1; }
+.wheel-core-ring { fill: rgba(8, 5, 4, 0.85); stroke: var(--hair-2); }
+.wheel-core { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; pointer-events: none; }
+.wheel-core b { font-family: var(--serif); font-size: 26px; line-height: 1.1; color: var(--gold-bright); }
+.wheel-core .micro { font-size: 10px; letter-spacing: 0.2em; }
+.wheel-page { margin-top: 4px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; color: var(--dim); }
+.curio-read { min-width: 0; }
+.curio-read-head { display: flex; align-items: center; gap: 16px; margin-bottom: 10px; }
+.curio-read-thought { font-family: var(--sans); font-size: 20px; line-height: 1.9; color: var(--text); margin-bottom: 16px; max-width: 46ch; }
+.curio-hint { margin-top: 12px; font-family: var(--mono); font-size: 12.5px; font-weight: 500; letter-spacing: 0.04em; color: var(--dim); }
+.curio-thought { font-family: var(--sans); font-size: 15px; line-height: 1.9; color: var(--text); margin: 0 0 12px; max-width: 900px; }
+.curio-asks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.curio-asks li { display: grid; grid-template-columns: minmax(150px, 250px) 1fr; gap: 4px 14px; padding: 8px 0 8px 14px; border-left: 1px solid var(--hair-2); }
+.ask-q { font-family: var(--mono); font-size: 13px; font-weight: 500; color: var(--gold); letter-spacing: 0.04em; }
+.ask-topic { font-family: var(--sans); font-size: 14px; color: var(--text); }
+.ask-why { grid-column: 2; font-family: var(--sans); font-size: 13px; color: var(--dim); }
+.curio-none { color: var(--dim); font-family: var(--mono); font-size: 13px; letter-spacing: 0.04em; }
+
+/* 回应与更正：挂在她问过的那一句下面，不抢轮盘的光 */
+.ask-extra { grid-column: 1 / -1; display: grid; gap: 6px; margin-top: 6px; }
+.ask-answer { font-family: var(--sans); font-size: 13.5px; line-height: 1.8; color: var(--text); }
+.ask-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.ask-state { font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; color: var(--dim); border: 1px solid var(--hair-2); padding: 1px 6px; }
+.ask-state[data-state="read"] { color: var(--gold); border-color: var(--gold-dim); }
+.ask-state[data-state="disputed"] { color: var(--gold); border-color: var(--gold-dim); opacity: 0.8; }
+.ask-reply { font-family: var(--sans); font-size: 13px; color: var(--gold); opacity: 0.85; }
+.ask-acts { display: flex; gap: 10px; }
+.ask-act {
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.12em; color: var(--dim);
+  background: none; border: 1px solid var(--hair-2); padding: 3px 10px; cursor: pointer;
+}
+.ask-act:hover, .ask-act.is-on { color: var(--gold-bright); border-color: var(--gold); }
+.ask-act:disabled { opacity: 0.35; cursor: default; }
+.ask-form { display: grid; gap: 6px; margin-top: 4px; }
+.ask-input {
+  width: 100%; min-height: 52px; resize: vertical; padding: 8px 10px;
+  font-family: var(--sans); font-size: 13.5px; line-height: 1.7; color: var(--text);
+  background: rgba(0, 0, 0, 0.25); border: 1px solid var(--hair-2);
+}
+.ask-input:focus { outline: none; border-color: var(--gold-dim); }
+.ask-form-foot { display: flex; align-items: center; gap: 12px; }
+.ask-count { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--dim); }
+.scene-curio { margin-bottom: 10px; }
+.scene-curio .curio-thought { font-size: 14px; line-height: 1.75; margin: 6px 0 0; color: var(--text); max-height: 3.5em; overflow: hidden; }
+.scene-hint .hint-query { color: var(--gold); letter-spacing: 0.12em; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
+
+.comet-orbit { transform-box: view-box; transform-origin: 160px 160px; }
+.comet-dot { fill: var(--gold-bright); }
+.comet-glow { fill: rgba(216, 176, 106, 0.16); }
+.comet-tail { fill: none; stroke: var(--gold-dim); stroke-width: 1.4; opacity: 0.55; }
+.wheel-spiral {
+  fill: none;
+  stroke: var(--gold-dim);
+  stroke-width: 1;
+  opacity: 0.55;
+  stroke-dasharray: 1;
+  stroke-dashoffset: var(--from, 1);
+  animation: curio-draw var(--dur, 1200ms) linear both;
+  transition: opacity 0.18s ease;
+}
+.wheel-spiral.is-out { opacity: 0; transition: opacity 0.4s ease; }
+@keyframes curio-draw {
+  to { stroke-dashoffset: 0; }
+}
+.wheel-node.is-first {
+  animation: curio-fade 0.45s ease both;
+  animation-delay: var(--d, 0ms);
+}
+.wheel-node.is-out,
+.wheel-node.is-in { pointer-events: none; }
+.wheel-node.is-out {
+  animation: node-back 0.24s ease-in both;
+  animation-delay: var(--sd, 0s);
+}
+.wheel-node.is-in {
+  animation: node-along 0.35s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  animation-delay: var(--sd, 0s);
+}
+@keyframes node-back {
+  to { opacity: 0; transform: translate(var(--fx, 0), var(--fy, 0)); }
+}
+@keyframes node-along {
+  from { opacity: 0; transform: translate(var(--fx, 0), var(--fy, 0)); }
+  to { opacity: 1; transform: none; }
+}
+.wheel-orbit-wrap {
+  transform-box: view-box;
+  transform-origin: 160px 160px;
+  animation: orbit-in 0.5s cubic-bezier(0.22, 0.61, 0.36, 1) backwards;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+.wheel-orbit-wrap.is-out {
+  opacity: 0;
+  transform: scale(1.14);
+}
+@keyframes orbit-in {
+  from { opacity: 0; transform: scale(0.82); }
+  to { opacity: 1; transform: none; }
+}
+.wheel-orbit {
+  fill: none;
+  stroke: var(--gold-dim);
+  stroke-width: 1;
+  opacity: 0.6;
+  stroke-dasharray: 2 9;
+  transform-box: view-box;
+  transform-origin: 160px 160px;
+  animation: orbit-turn 18s linear infinite;
+}
+@keyframes orbit-turn {
+  to { transform: rotate(360deg); }
+}
+.read-swap-enter-active,
+.read-swap-leave-active { transition: opacity 0.22s ease, transform 0.22s ease; }
+.read-swap-enter-from { opacity: 0; transform: translateY(8px); }
+.read-swap-leave-to { opacity: 0; transform: translateY(-8px); }
+@keyframes curio-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.curio-read { min-height: 300px; }
+.curio-read.is-revealed {
+  animation: curio-read-in 0.6s ease both;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes curio-read-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.curio-skel-k { display: block; height: 10px; width: 88px; background: rgba(200, 178, 150, 0.12); }
+.curio-skel-t { display: block; height: 18px; margin-top: 16px; background: rgba(240, 229, 211, 0.16); }
+.curio-skel-line { display: block; height: 9px; width: var(--w); margin: 14px 0; background: rgba(200, 178, 150, 0.09); }

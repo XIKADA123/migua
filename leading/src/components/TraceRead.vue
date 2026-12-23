@@ -152,7 +152,6 @@ const rangeText = computed(() => {
           :disabled="inviting"
           @click="emit('invite')"
         >{{ inviting ? "她在想…" : "叫她留一句" }}</button>
-        <p v-if="canInvite" class="trace-invite-tip">留不留由她定，她也可以拒绝。</p>
       </div>
 
       <div class="trace-side">

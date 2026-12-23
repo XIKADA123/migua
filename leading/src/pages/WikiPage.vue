@@ -7,7 +7,7 @@ import { shortStamp } from "../lib/format";
 import { useGrowSweep } from "../lib/sweep";
 
 const payload = ref(null);
-const error = ref("");
+const offline = ref(false);
 const selectedSlug = ref("");
 const query = ref("");
 const listRef = ref(null);
@@ -194,10 +194,10 @@ async function refresh() {
     const data = await api.wiki();
     if (seq !== loadSeq) return;
     payload.value = data;
-    error.value = "";
+    offline.value = false;
   } catch (err) {
     if (seq !== loadSeq) return;
-    error.value = `读取知识库失败：${err.message}`;
+    offline.value = true;
   }
   const rest = Math.max(0, MIN_LOADING - (performance.now() - began));
   settleTimer = setTimeout(() => {
@@ -229,9 +229,9 @@ onBeforeUnmount(() => {
       </template>
     </PageHead>
 
-    <div v-if="error" class="error-banner">{{ error }}</div>
+    <div v-if="!sweeping && offline" class="empty-line">她不在。</div>
 
-    <div v-if="!sweeping && !pages.length" class="empty-line">还是空的。</div>
+    <div v-else-if="!sweeping && !pages.length" class="empty-line">还是空的。</div>
 
     <div v-else class="wiki-layout" :class="{ 'is-loading': sweeping }">
       <div class="wiki-side">

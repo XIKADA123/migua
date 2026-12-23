@@ -1,0 +1,251 @@
+/* 望气：常驻场景、四角读数、门禁、显形切换与推进一轮 */
+.scene { position: fixed; inset: 0; overflow: hidden; background: radial-gradient(ellipse at 50% 46%, #150c08 0%, #080504 62%); }
+.scene::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 42%, rgba(4, 2, 1, 0.75) 100%);
+}
+.lifeform { position: absolute; inset: 0; }
+.lifeform canvas { display: block; width: 100%; height: 100%; }
+.scene-ui { position: absolute; inset: 0; z-index: 3; pointer-events: none; transition: opacity 0.6s ease, filter 0.6s ease; }
+.scene.ambient .scene-ui { opacity: 0; }
+.scene.ambient canvas { filter: blur(7px) brightness(0.55); }
+.scene canvas { transition: filter 0.7s ease; }
+/* 兽形 / 人形互换：先退再进，别让两套 canvas 同时占着 */
+.formswap-enter-active, .formswap-leave-active { transition: opacity 0.28s ease; }
+.formswap-enter-from, .formswap-leave-to { opacity: 0; }
+
+.corner-block { position: absolute; pointer-events: auto; }
+/* 人形与兽形都留在 DOM 里，只换透明度：兽转人不必重新解码上传那 82 层 */
+.scene-figure { position: absolute; inset: 0; transition: opacity 0.7s ease; }
+.scene-figure.is-hidden { opacity: 0; pointer-events: none; }
+/* 人形层压在图腾之上；加载已经交给启动遮罩，兽形下这层整层隐掉，不留多余粒子 */
+.scene-figure-human { z-index: 2; }
+.scene-figure-beast { z-index: 1; }
+.corner-block.tl { top: 104px; left: 42px; }
+.corner-block.tr { top: 96px; right: 46px; text-align: right; }
+.corner-block.bl { bottom: 56px; left: 42px; display: grid; gap: 18px; }
+.corner-block.br { bottom: 56px; right: 46px; max-width: 330px; text-align: right; }
+
+.scene-name {
+  font-family: var(--serif);
+  font-size: 54px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  line-height: 1.1;
+  margin: 10px 0 8px;
+}
+.scene-round-wrap {
+  position: relative;
+  display: block;
+  width: max-content;
+  margin-left: auto;
+}
+/* 满一千在数字左下角记一个 1+，轮次本身只留三位 */
+.scene-round-more {
+  position: absolute;
+  left: 2px;
+  bottom: 16px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: rgba(216, 176, 106, 0.72);
+  pointer-events: none;
+}
+.scene-round {
+  font-family: var(--serif);
+  font-size: clamp(72px, 9vw, 132px);
+  line-height: 0.86;
+  letter-spacing: -0.03em;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(216, 176, 106, 0.55);
+  margin: 12px 0 16px;
+  transition: all 0.5s ease;
+}
+.scene-state {
+  display: inline-flex; align-items: center; gap: 9px;
+  font-family: var(--mono); font-size: 13px; letter-spacing: 0.14em; color: var(--gold);
+}
+.scene-state i { width: 5px; height: 5px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 12px var(--gold); }
+.scene-state[data-state="BUSY"] { color: #ff9a83; }
+.scene-state[data-state="BUSY"] i { background: var(--red); box-shadow: 0 0 14px var(--red); animation: blink 1.2s infinite; }
+.scene-state[data-state="OFFLINE"] { color: var(--faint); }
+.scene-state[data-state="OFFLINE"] i { background: var(--faint); box-shadow: none; }
+@keyframes blink { 50% { opacity: 0.25; } }
+
+.scene-clock { margin-top: 14px; display: grid; justify-items: end; gap: 5px; }
+.scene-clock b { font-family: var(--mono); font-size: 14px; letter-spacing: 0.06em; color: var(--gold-bright); font-weight: 400; }
+.scene-clock span { font-family: var(--mono); font-size: 12px; letter-spacing: 0.04em; color: var(--faint); }
+.scene-door {
+  margin-top: 10px;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--hair-2);
+  padding: 3px 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--faint);
+  transition: color 0.3s, border-color 0.3s;
+}
+.scene-door:hover { color: var(--gold-bright); border-color: var(--gold); }
+.scene-door.off { color: var(--gold); border-color: var(--gold); }
+.scene-door:disabled { opacity: 0.35; }
+/* 门禁、附言、敲门收成一列；附言只在上锁前出现，写完（或留空）才启用 */
+.scene-doors { margin-top: 10px; display: grid; justify-items: end; gap: 8px; }
+.scene-doors .scene-door { margin-top: 0; }
+.scene-note-row { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
+.scene-note-open {
+  padding: 0 0 2px;
+  background: none;
+  border: none;
+  border-bottom: 1px solid transparent;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--faint);
+  cursor: pointer;
+  transition: color 0.3s, border-color 0.3s;
+}
+.scene-note-open:hover { color: var(--gold); border-bottom-color: var(--hair-2); }
+.scene-door-note {
+  width: 132px;
+  padding: 1px 0;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--hair-2);
+  outline: none;
+  text-align: right;
+  font-family: var(--sans);
+  font-size: 11.5px;
+  color: var(--text);
+}
+.scene-door-note:focus { border-bottom-color: var(--gold); }
+.scene-door-note::placeholder { color: var(--faint); font-size: 10.5px; letter-spacing: 0.04em; }
+.scene-knock {
+  margin: 0 0 10px;
+  font-family: var(--sans);
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--gold);
+  max-width: 26ch;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 敲一下跟“推进一轮”并排：常态可见，只在睡着且不忙时能按，其余置灰 */
+.scene-run-row { display: flex; align-items: flex-end; justify-content: flex-end; gap: 18px; }
+.scene-run-row .scene-run { margin-top: 0; }
+/* 显形切换：一行小字，别做成大按钮 */
+.scene-form-btn {
+  padding: 2px 0;
+  background: none;
+  border: none;
+  border-bottom: 1px dashed var(--hair-2);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  color: var(--faint);
+  cursor: pointer;
+}
+.scene-form-btn:hover { color: var(--ink); border-bottom-color: var(--hair-2); }
+.scene-knock-btn {
+  padding: 2px 0;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--hair-2);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  color: var(--faint);
+  cursor: pointer;
+  transition: color 0.3s, border-color 0.3s;
+}
+.scene-knock-btn:hover { color: var(--gold); border-bottom-color: var(--gold); }
+.scene-knock-btn:disabled { opacity: 0.35; }
+.scene-step { display: grid; gap: 8px; margin-top: 4px; max-width: 320px; }
+.scene-step .step-now { font-family: var(--sans); font-size: 13px; letter-spacing: 0.04em; color: var(--dim); }
+.scene-step .step-bar { display: block; height: 1px; background: var(--hair-2); }
+.scene-step .step-bar i { display: block; height: 2px; margin-top: -0.5px; background: var(--gold); transition: width 0.6s ease; }
+.scene-step em { font-family: var(--mono); font-style: normal; font-size: 12px; color: var(--faint); }
+.scene-step.idle .step-now { color: var(--faint); }
+.scene-step .step-live-dot { display: inline-block; width: 5px; height: 5px; margin-right: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 8px rgba(224, 73, 47, 0.7); animation: blink 1.2s infinite; vertical-align: 2px; }
+.scene-step.is-running .step-bar { position: relative; overflow: hidden; }
+.scene-step.is-running .step-bar i { position: absolute; left: 0; top: -0.5px; width: 34%; margin-top: 0; animation: step-sweep 1.8s ease-in-out infinite; }
+@keyframes step-sweep {
+  0% { left: -36%; }
+  100% { left: 100%; }
+}
+
+.vital { display: grid; grid-template-columns: 92px 120px 30px; align-items: center; gap: 14px; }
+.vital-k { font-family: var(--sans); font-size: 15px; letter-spacing: 0.06em; color: var(--dim); display: flex; flex-direction: column; gap: 3px; }
+.vital-k em { font-family: var(--mono); font-style: normal; font-size: 11px; letter-spacing: 0.1em; color: var(--faint); }
+.vital-bar { height: 1px; background: var(--hair-2); position: relative; }
+.vital-bar i { position: absolute; left: 0; top: -0.5px; height: 2px; background: var(--gold); transition: width 1s cubic-bezier(0.22, 1, 0.36, 1); box-shadow: 0 0 8px rgba(216, 176, 106, 0.5); }
+.vital-v { font-family: var(--mono); font-size: 12px; color: var(--gold); text-align: right; position: relative; }
+/* 亲手敲出来的那一点：数字右侧浮一下就走，不挤布局、不算读数 */
+.vital-float {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  margin-top: -9px;
+  font-family: var(--mono);
+  font-style: normal;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  animation: vital-drift 1.3s ease-out both;
+}
+@keyframes vital-drift {
+  0% { opacity: 0; transform: translate(0, 2px); }
+  16% { opacity: 0.9; transform: translate(0, 0); }
+  100% { opacity: 0; transform: translate(0, -9px); }
+}
+
+.scene-line {
+  font-family: var(--sans);
+  font-size: 17px;
+  line-height: 2;
+  letter-spacing: 0.05em;
+  color: var(--text);
+  min-height: 66px;
+  /* 只走一行：整句折行会像断句，超出用省略号收住 */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.scene-run {
+  margin-top: 18px;
+  background: none; border: none; border-bottom: 1px solid var(--hair-2);
+  color: var(--gold); padding: 6px 0;
+  font-family: var(--mono); font-size: 13px; letter-spacing: 0.14em;
+  transition: color 0.3s, border-color 0.3s, letter-spacing 0.3s;
+}
+.scene-run span { display: inline-block; transition: transform 0.35s; }
+.scene-run:hover { color: var(--gold-bright); border-color: var(--gold); letter-spacing: 0.4em; }
+.scene-run:hover span { transform: translate(4px, -4px); }
+.scene-run:disabled { opacity: 0.35; }
+
+.scene-hint {
+  position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 16px;
+  font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em;
+  color: rgba(240, 219, 187, 0.62); white-space: nowrap;
+}
+.scene-hint i { width: 34px; height: 1px; background: rgba(240, 219, 187, 0.2); }
+/* 换形态时的一行小字，说完就散 */
+.scene-form {
+  position: absolute; bottom: 52px; left: 50%; transform: translateX(-50%);
+  margin: 0; font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em;
+  color: rgba(240, 219, 187, 0.5); white-space: nowrap;
+}
+.scene-error { position: absolute; top: 72px; left: 42px; color: #c07a63; font-family: var(--mono); font-size: 12px; letter-spacing: 0.04em; }
+.linefade-enter-active, .linefade-leave-active { transition: opacity 0.5s ease, transform 0.5s ease; }
+.linefade-enter-from { opacity: 0; transform: translateY(10px); }
+.linefade-leave-to { opacity: 0; transform: translateY(-10px); }
+.num-enter-active { transition: all 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+.num-leave-active { transition: all 0.28s ease; }
+.num-enter-from { opacity: 0; transform: translateY(34%) skewY(5deg); }
+.num-leave-to { opacity: 0; transform: translateY(-34%) skewY(-5deg); }

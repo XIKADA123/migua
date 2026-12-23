@@ -1,0 +1,16 @@
+/* 启动幕布 */
+.boot-veil {
+  position: fixed; inset: 0; z-index: 200;
+  display: grid; place-content: center; justify-items: center; gap: 26px;
+  background: var(--ink);
+}
+/* 遮罩什么时候撤由 JS 决定（等素材真加载完），这里只管撤的时候淡出 */
+.veil-leave-active { transition: opacity 0.55s ease; }
+.veil-leave-to { opacity: 0; }
+.boot-mark { width: 130px; animation: boot-pop 1.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.boot-sub { font-family: var(--mono); font-size: 11px; letter-spacing: 0.8em; text-indent: 0.8em; color: var(--faint); }
+.boot-line { width: 200px; height: 1px; background: var(--hair); overflow: hidden; }
+.boot-line i { display: block; height: 100%; width: 40%; background: linear-gradient(90deg, transparent, var(--gold), transparent); animation: sweep 1.2s ease-in-out infinite; }
+@keyframes boot-pop { from { opacity: 0; transform: scale(0.86) rotate(-6deg); } to { opacity: 1; transform: none; } }
+@keyframes veil-out { to { opacity: 0; visibility: hidden; } }
+@keyframes sweep { from { transform: translateX(-110%); } to { transform: translateX(300%); } }

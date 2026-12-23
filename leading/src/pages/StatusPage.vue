@@ -183,11 +183,13 @@ const nextText = computed(() => {
 });
 
 const currentStep = computed(() => progress.value.current_step || "");
-const stepIndex = computed(() => Number(progress.value.step_index || 0));
 const stepTotal = computed(() => Number(progress.value.step_total || 0));
-const stepPercent = computed(() => {
-  if (!stepTotal.value) return 0;
-  return Math.min(100, Math.round((stepIndex.value / stepTotal.value) * 100));
+// 每轮要走的步骤是按状态现挑的，序号和总数都不固定，所以只显示“现在在做什么”
+const busyText = computed(() => {
+  if (currentStep.value) return stepLabel(currentStep.value);
+  if (!stepTotal.value) return "正在决定这一轮做什么…";
+  const last = progress.value.last_step;
+  return last ? `${stepLabel(last)}…` : "正在跑这一轮…";
 });
 const stepClock = computed(() => {
   const started = new Date(progress.value.step_started_ts || "").getTime();
@@ -509,9 +511,9 @@ onBeforeUnmount(() => {
             >{{ vitalFlash[item.id].delta > 0 ? "+" : "−" }}{{ Math.abs(vitalFlash[item.id].delta) }}</em>
           </span>
         </div>
-        <div v-if="currentStep" class="scene-step">
-          <span class="step-now">第 {{ stepIndex }} / {{ stepTotal }} 步 · {{ stepLabel(currentStep) }}</span>
-          <span class="step-bar"><i :style="{ width: stepPercent + '%' }"></i></span>
+        <div v-if="state === 'BUSY'" class="scene-step is-running">
+          <span class="step-now"><i class="step-live-dot"></i>{{ busyText }}</span>
+          <span class="step-bar"><i></i></span>
           <em>{{ stepClock }}</em>
         </div>
         <div v-else class="scene-step idle">

@@ -197,14 +197,13 @@ onBeforeUnmount(() => {
 <template>
   <section class="grow" :class="{ 'is-writing': !revealing, 'is-staging': !lit }" :style="{ transform: `translateX(-50%) scale(${scale})` }">
     <header class="grow-head">
+      <span v-if="offline" class="grow-offline">她不在。</span>
       <span>第 <b>{{ payload ? cnRound(roundNo) : "—" }}</b> 轮</span>
       <i>·</i>
       <span class="gh-ticks"><b>{{ payload ? cnRound(roundNo) : "—" }}</b> 道刻</span>
     </header>
 
-    <div v-if="offline" class="grow-offline">她不在。</div>
-
-    <div v-else class="grow-body">
+    <div v-if="!offline" class="grow-body">
       <div class="stage">
         <div class="say">
           <template v-if="!revealing">

@@ -37,6 +37,16 @@
   letter-spacing: 0.08em;
   color: var(--gold-dim);
 }
+.rp-head.is-offline {
+  align-items: center;
+}
+.rp-offline {
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.8;
+  letter-spacing: normal;
+  color: var(--faint);
+}
 .rp-head-meta {
   display: flex;
   align-items: center;

@@ -9,7 +9,7 @@ import { elapsedText, padRound, shortStamp, statusLabel } from "../lib/format";
 import { useSweep } from "../lib/sweep";
 
 const payload = ref(null);
-const error = ref("");
+const offline = ref(false);
 const selectedRound = ref(0);
 const longOpen = ref(false);
 const hasLoaded = ref(false);
@@ -41,6 +41,21 @@ const backlogCount = computed(() => {
   const rows = longTerm.value.data?.compile_backlog;
   return Array.isArray(rows) ? rows.length : 0;
 });
+// 她真正沉淀下来的结论：只有陈述、类型、重要度和稳固度；不挂原话和风化状态
+const innerItems = computed(() => {
+  const rows = longTerm.value.data?.items;
+  return Array.isArray(rows) ? rows : [];
+});
+const kindLabels = {
+  self: "关于自己",
+  relation: "关于我们",
+  preference: "偏好",
+  habit: "习惯",
+  belief: "看法",
+};
+function kindLabel(kind) {
+  return kindLabels[kind] || "结论";
+}
 const fixId = ref("");
 const fixText = ref("");
 const fixBusy = ref(false);
@@ -80,9 +95,9 @@ async function refresh() {
     const list = payload.value.short_term?.rounds || [];
     const exists = list.some((item) => item.round === selectedRound.value);
     if (!exists) selectedRound.value = payload.value.current?.round || list[0]?.round || 0;
-    error.value = "";
+    offline.value = false;
   } catch (err) {
-    error.value = `读取记忆失败：${err.message}`;
+    offline.value = true;
   } finally {
     if (first) {
       hasLoaded.value = true;
@@ -116,8 +131,6 @@ onBeforeUnmount(() => {
         <button class="btn ghost" @click="refresh">刷新</button>
       </template>
     </PageHead>
-
-    <div v-if="error" class="error-banner">{{ error }}</div>
 
     <div class="mem-body">
       <div class="tape-deck">
@@ -159,7 +172,8 @@ onBeforeUnmount(() => {
         <div class="reel" :class="{ spin: sweeping || playing }" aria-hidden="true"><i></i></div>
       </div>
 
-      <div v-if="payload && !rounds.length" class="empty-line">带子还是空的，等她跑完一轮再来看。</div>
+      <div v-if="offline" class="empty-line mem-offline">她不在。</div>
+      <div v-else-if="payload && !rounds.length" class="empty-line">带子还是空的，等她跑完一轮再来看。</div>
 
       <section v-if="selected" class="plate tape-detail" :class="{ resolved: !sweeping }">
         <div class="tape-top">
@@ -207,11 +221,26 @@ onBeforeUnmount(() => {
                 <h3>长期记忆</h3>
               </div>
               <div class="memory-drawer-actions">
-                <em>{{ longTerm.available ? "已生成" : `知识库 ${wikiPages} 页` }}</em>
                 <button class="memory-drawer-close" type="button" @click="longOpen = false">收起</button>
               </div>
             </div>
             <div v-if="longTerm.available" class="memory-facts">
+              <div class="memory-inner">
+                <span class="micro">INNER / 她沉淀下来的</span>
+                <p v-if="!innerItems.length" class="empty-line">还没有哪段经历真正沉下来。</p>
+                <ul v-else class="memory-item-list">
+                  <li v-for="item in innerItems" :key="item.id" class="memory-item">
+                    <p class="memory-item-text">{{ item.statement }}</p>
+                    <p class="memory-item-meta">
+                      <span>{{ kindLabel(item.kind) }}</span>
+                      <span>重要 {{ item.importance }}</span>
+                      <span>稳固 {{ item.stability_now ?? item.stability }}</span>
+                      <span>{{ String(item.updated_ts || item.created_ts || "").slice(0, 10) }}</span>
+                    </p>
+                  </li>
+                </ul>
+              </div>
+              <span class="micro">SAID / 据养育人说</span>
               <p v-if="!facts.length" class="empty-line">她还没认下你说过的事。</p>
               <ul v-else class="memory-fact-list">
                 <li
@@ -219,6 +248,7 @@ onBeforeUnmount(() => {
                   :key="fact.answer_id || `f${i}`"
                   class="memory-fact"
                 >
+                  <p v-if="fact.query" class="memory-fact-question">你问：{{ fact.query }}</p>
                   <p class="memory-fact-text">
                     <em class="memory-fact-src">{{ fact.source || "据养育人说" }}</em>{{ fact.text }}
                   </p>

@@ -1,8 +1,16 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
+import ChatComposer from "../components/chat/ChatComposer.vue";
+import ChatFeedDrawer from "../components/chat/ChatFeedDrawer.vue";
+import ChatQuestionList from "../components/chat/ChatQuestionList.vue";
+import ChatRecentSummary from "../components/chat/ChatRecentSummary.vue";
 import TraceLine from "../components/TraceLine.vue";
 import TraceRead from "../components/TraceRead.vue";
+import { useChatLive } from "../composables/useChatLive";
+import { useChatQuestions } from "../composables/useChatQuestions";
+import { useFeedBasket } from "../composables/useFeedBasket";
+import { useTopicTitles } from "../composables/useTopicTitles";
 import { api } from "../lib/api";
 import { beginGaze, checkGaze, endGaze, hydrateGaze, readGaze } from "../lib/gaze";
 import { markInitiativeAnswered, readInitiativeState } from "../lib/initiative";
@@ -34,9 +42,6 @@ const curio = ref(null);
 const visits = ref([]);
 const notes = ref([]);
 const followups = ref([]);
-const live = ref(null);
-let typeTimer = 0;
-let liveTimer = 0;
 const inviting = ref(false);
 const inviteReply = ref("");
 const initiativeState = ref(readInitiativeState());
@@ -76,44 +81,46 @@ function readDismissedFollowup() {
   // 「不理」现在记在服务端，不再读这台浏览器的缓存
   return "";
 }
-const inputRef = ref(null);
+
+// 输入框在 ChatComposer 里，父页面只拿一个聚焦入口
+const composerRef = ref(null);
+const focusInput = () => composerRef.value?.focus();
 const queuedId = ref("");
 const queuedAsked = ref(null);
-// 投喂：链接 + 一句推荐语，进她自己的篮子，不插队、不占觅食名额
-const feedOpen = ref(false);
-const feedUrl = ref("");
-const feedNote = ref("");
-const feeding = ref(false);
-const feedBasket = ref([]);
-const feedPending = computed(
-  () => feedBasket.value.filter((row) => row?.status === "pending").length,
-);
-// 抽屉里只列她还没动的；动过的撤不回来，不占位置
-const pendingFeeds = computed(() => feedBasket.value.filter((row) => row?.status === "pending"));
-const feedBusy = ref("");
-
-// 她在问你：她主动提的问题在这里答，和她自己觅食的搜索词解耦
-const questions = ref([]);
-const qBusy = ref(false);
 // 等她回（队里 pending）时允许撤回，不让她下一轮再回这句
 const cancellingAsk = ref(false);
-// 用主输入框回答她的问题：记下正在答哪条，发送时走 answers 账本而不是闲聊
-const answeringQuestion = ref(null);
-const askingQuestion = computed(() =>
-  questions.value.find((row) => row?.status === "asking") || null,
-);
 
-// 问题不带答案就只是她的独白；已读的只留最近几条，旧的折起来，免得越堆越高
-const Q_RECENT = 1;
-const qShowAll = ref(false);
-function qWaiting(row) {
-  return row?.status === "asking" || row?.status === "answered";
-}
-const visibleQuestions = computed(() => {
-  if (qShowAll.value) return questions.value;
-  return questions.value.filter((row, i) => i < Q_RECENT || qWaiting(row));
-});
-const hiddenQCount = computed(() => questions.value.length - visibleQuestions.value.length);
+const { live, clearTyping, startLive, typeReply } = useChatLive(messages);
+
+const {
+  feedOpen,
+  feedUrl,
+  feedNote,
+  feeding,
+  feedBasket,
+  feedBusy,
+  feedPending,
+  pendingFeeds,
+  toggleFeed,
+  refreshFeed,
+  submitFeed,
+  withdrawFeed,
+} = useFeedBasket({ refreshHistory, error, notice });
+
+const {
+  questions,
+  qBusy,
+  qShowAll,
+  answeringQuestion,
+  visibleQuestions,
+  hiddenQCount,
+  loadQuestions,
+  answerQ,
+  cancelAnswerQ,
+  useAsTopic,
+  dismissQ,
+  withdrawAnswerQ,
+} = useChatQuestions({ error, notice, focusInput });
 
 const selectedId = ref("");
 const lookingKey = ref("");
@@ -141,36 +148,7 @@ const layout = computed(() =>
     topicTitles.value,
   ),
 );
-let titleSignature = "";
-let titleRetry = 0;
-async function resolveTopicTitles() {
-  const need = (layout.value?.topics || [])
-    .filter((topic) => topic.titleFrom === "fallback" && topic.digest)
-    .slice(0, 6)
-    .map((topic) => ({ key: topic.key, text: topic.digest }));
-  const signature = need.map((item) => item.key).join("|");
-  if (!signature || signature === titleSignature) return;
-  titleSignature = signature;
-  try {
-    const data = await api.chatTitles(need);
-    const titles = data?.titles || {};
-    if (!Object.keys(titles).length) {
-      // 她这会儿忙着（模型被占着），过会儿再问，不把没名字的样子一直留着
-      titleSignature = "";
-      clearTimeout(titleRetry);
-      titleRetry = setTimeout(resolveTopicTitles, 90000);
-      return;
-    }
-    topicTitles.value = { ...topicTitles.value, ...titles };
-  } catch (err) {
-    titleSignature = ""; // 这次没问到，下次再问
-  }
-}
-watch(
-  () => (layout.value?.topics || []).map((topic) => `${topic.key}:${topic.titleFrom}`).join("|"),
-  resolveTopicTitles,
-  { immediate: true },
-);
+useTopicTitles(layout, topicTitles);
 const peaks = computed(() => layout.value.peaks);
 const counts = computed(() => layout.value.counts);
 
@@ -223,7 +201,7 @@ function cycleTopic() {
   } else if (lastTopic.value) {
     topicMode.value = "continue";
   }
-  inputRef.value?.focus();
+  focusInput();
 }
 
 const viewItem = computed(() => {
@@ -328,17 +306,11 @@ const inputPlaceholder = computed(() =>
   answerMode.value ? "回答她，200 字以内…" : "再说一句…",
 );
 
-// 正在作答的那条直接顶着「正在回答她」，取消后自然回到「她在问你」
-function qKicker(row) {
-  if (answeringQuestion.value?.id === row?.id) return "正在回答她";
-  return row?.status === "asking" ? "她在问你" : "她问过";
-}
-
 function toggleTopic(name) {
   // 选话题是普通聊天，先把「正在回答她」退出，免得这句话被当成答案递进账本
   answeringQuestion.value = null;
   pendingTopic.value = pendingTopic.value === name ? "" : name;
-  inputRef.value?.focus();
+  focusInput();
 }
 
 function onResize() {
@@ -506,96 +478,6 @@ async function inviteNote() {
   }
 }
 
-function toggleFeed() {
-  feedOpen.value = !feedOpen.value;
-  error.value = "";
-  notice.value = "";
-}
-
-async function refreshFeed() {
-  try {
-    const data = await api.feedBasket(50);
-    feedBasket.value = Array.isArray(data?.feeds) ? data.feeds : [];
-  } catch (err) {
-  }
-}
-
-// 她在问你：拉取问题账本，每条带最新一条回答（她信没信、她怎么回的）
-async function loadQuestions() {
-  try {
-    const data = await api.questions(100);
-    const rows = Array.isArray(data?.questions) ? data.questions : [];
-    // 标了不理的不再挂在输入区上；闲聊只是她的独白，留在对话流里，不进这个列表
-    questions.value = rows.filter((row) => row?.status !== "dismissed" && row?.kind !== "chat");
-    // 正在作答的那条要是已经答过/被收起，退出作答态，避免再把话递进一个旧问题
-    if (answeringQuestion.value?.id) {
-      const row = questions.value.find((item) => item.id === answeringQuestion.value.id);
-      if (!row || row.status !== "asking") answeringQuestion.value = null;
-    }
-  } catch (err) {
-  }
-}
-
-const Q_BELIEF_WORDS = { believe: "她信了", doubt: "她不信", unsure: "将信将疑" };
-function qBeliefWord(answer) {
-  if (!answer) return "";
-  if (answer.status === "pending") return "等她读";
-  if (answer.status === "withdrawn") return "已撤回";
-  if (answer.status === "superseded") return "后被更正";
-  if (answer.status === "disputed") return answer.note || "存疑";
-  return Q_BELIEF_WORDS[answer.belief] || "读过了";
-}
-
-// 她读完了：信了就去落地的那个页面改口，不信就自己决定接着聊还是算了
-const Q_LANDED = {
-  memory: { word: "已记进旧简", to: "#/memory", label: "记忆页" },
-  compile_backlog: { word: "已记进知识页", to: "#/wiki", label: "知识页" },
-};
-function qPersuaded(q) {
-  return q?.answer?.status === "read" && q.answer?.belief === "believe";
-}
-function qLanded(q) {
-  return Q_LANDED[q?.answer?.landed] || null;
-}
-async function useAsTopic(q) {
-  // 当话题聊：不往输入框塞她的话，也不递进答案账本，只把这条收起来，聊天照常
-  if (qBusy.value) return;
-  qBusy.value = true;
-  error.value = "";
-  try {
-    await api.dismissQuestion(q.id, true);
-    if (answeringQuestion.value?.id === q?.id) answeringQuestion.value = null;
-    await loadQuestions();
-  } catch (err) {
-    error.value = err.message || String(err);
-  } finally {
-    qBusy.value = false;
-  }
-}
-// 点「回答」：不弹独立输入框，把主输入框变成回答她这条的入口
-function answerQ(q) {
-  // 作答是另一条线：不碰她留的话和别的问题
-  answeringQuestion.value = { id: String(q?.id || ""), question: String(q?.question || "") };
-  inputRef.value?.focus();
-}
-function cancelAnswerQ() {
-  answeringQuestion.value = null;
-}
-async function dismissQ(q) {
-  if (qBusy.value) return;
-  qBusy.value = true;
-  error.value = "";
-  notice.value = "";
-  try {
-    await api.dismissQuestion(q.id);
-    if (answeringQuestion.value?.id === q?.id) answeringQuestion.value = null;
-    await loadQuestions();
-  } catch (err) {
-    error.value = err.message || String(err);
-  } finally {
-    qBusy.value = false;
-  }
-}
 // 晾她抛的话题：本地先收起来，同时记进服务端，她下一轮还想聊就再冒出来
 async function dismissInitiative() {
   const ts = String(initiative.value?.ts || "");
@@ -609,50 +491,6 @@ async function dismissInitiative() {
   }
 }
 
-// 投喂只放进篮子，不保证她马上吃：她睡着她累着，东西就留在那儿
-async function submitFeed() {
-  const url = feedUrl.value.trim();
-  if (!url || feeding.value) return;
-  feeding.value = true;
-  error.value = "";
-  notice.value = "";
-  try {
-    const result = await api.feed(url, feedNote.value.trim());
-    const title = String(result?.feed?.title || url);
-    feedUrl.value = "";
-    feedNote.value = "";
-    feedOpen.value = false;
-    notice.value = `放进她篮子了：《${title}》。她醒着、饿了或好奇才会碰。`;
-    await refreshHistory({ force: true });
-    await refreshFeed();
-  } catch (err) {
-    const message = String(err?.message || "");
-    error.value = message.includes("打不开")
-      ? `她没接住：《${url}》打不开，这条留了“坏了”的记录。`
-      : `没投进去：${message}`;
-    await refreshFeed();
-  } finally {
-    feeding.value = false;
-  }
-}
-
-// 篮子抽屉：撤回只对没动过的那份有用
-async function withdrawFeed(row) {
-  if (!row?.id || feedBusy.value) return;
-  feedBusy.value = row.id;
-  error.value = "";
-  notice.value = "";
-  try {
-    await api.removeFeed(row.id);
-    notice.value = `从篮子里拿回来了：《${row.title || row.url}》。`;
-    // 撤回连对话流里那句“投喂：…”一起收走，不然它还挂在那儿像她没回
-    await refreshHistory({ force: true });
-  } catch (err) {
-    error.value = `没撤回来：${err.message}`;
-  } finally {
-    feedBusy.value = "";
-  }
-}
 
 function stopQueueWatch() {
   if (queueTimer) {
@@ -751,59 +589,6 @@ function startQueueWatch() {
   pollQueue();
 }
 
-function clearTyping() {
-  if (typeTimer) clearInterval(typeTimer);
-  if (liveTimer) clearInterval(liveTimer);
-  typeTimer = 0;
-  liveTimer = 0;
-}
-
-async function refreshLiveState() {
-  if (!live.value || live.value.text) return;
-  try {
-    const data = await api.status();
-    const status = data?.stats?.status || {};
-    const tired = Number(status.fatigue) >= 70 || Number(status.satiety) <= 20;
-    const busy = Boolean(data?.schedule?.busy);
-    live.value = {
-      ...live.value,
-      state: tired ? "她太累了，得缓一会儿。" : busy ? "她在忙这一轮的事。" : "她在想。",
-    };
-  } catch (err) {
-  }
-}
-
-function startLive(asked) {
-  clearTyping();
-  live.value = { ask: asked, state: "话递过去了。", text: "" };
-  liveTimer = setInterval(refreshLiveState, 5000);
-  refreshLiveState();
-}
-
-function typeReply(text, asked) {
-  clearTyping();
-  const full = String(text || "……");
-  live.value = { ask: asked, state: "", text: "" };
-  let index = 0;
-  typeTimer = setInterval(() => {
-    index += 1;
-    if (index < full.length) {
-      live.value = { ...live.value, text: full.slice(0, index) };
-      return;
-    }
-    clearInterval(typeTimer);
-    typeTimer = 0;
-    live.value = { ...live.value, text: full };
-    setTimeout(() => {
-      if (!live.value) return;
-      live.value = null;
-      messages.value = [
-        ...messages.value,
-        { role: "assistant", content: full, ts: new Date().toISOString() },
-      ];
-    }, 600);
-  }, 45);
-}
 
 async function send() {
   const text = question.value.trim();
@@ -837,7 +622,7 @@ async function send() {
       error.value = `话没递进去：${err.message}`;
     } finally {
       sending.value = false;
-      inputRef.value?.focus();
+      focusInput();
     }
     return;
   }
@@ -890,7 +675,7 @@ async function send() {
     awaiting.value = false;
   } finally {
     sending.value = false;
-    inputRef.value?.focus();
+    focusInput();
   }
 }
 
@@ -1054,7 +839,6 @@ onBeforeUnmount(() => {
   if (clockTimer) clearInterval(clockTimer);
   if (historyTimer) clearInterval(historyTimer);
   if (questionTimer) clearInterval(questionTimer);
-  if (titleRetry) clearTimeout(titleRetry);
   clearTyping();
   stopQueueWatch();
   endLook();
@@ -1132,80 +916,32 @@ onBeforeUnmount(() => {
           @save-note="saveNote"
           @invite="inviteNote"
         />
-        <div v-else :key="'default'" class="trace-summary" :class="{ 'is-revealed': revealing }">
-          <div class="trace-recent">
-            <span class="trace-side-k">我们最近在聊</span>
-            <template v-if="!revealing && !recent">
-              <span class="tl-skel-text" style="width: 62%"></span>
-              <span class="tl-skel-text" style="width: 38%"></span>
-            </template>
-            <template v-else-if="recent || live">
-              <p v-if="recent" class="trace-title">{{ recent.title }}</p>
-              <p v-if="recent" class="trace-recent-when">{{ recent.range }}</p>
-              <p v-if="recent && recent.said" class="trace-recent-said">{{ recent.said }}</p>
-              <p v-if="live && live.text" class="trace-recent-reply">{{ live.text }}</p>
-              <p v-else-if="live" class="trace-recent-wait">{{ live.state }}</p>
-              <p v-else-if="recent && recent.reply" class="trace-recent-reply">{{ recent.reply }}</p>
-              <p v-else-if="recent && recent.wait" class="trace-recent-wait">
-                {{ awaiting ? "她还在回，话已经记下了。" : "这一句她还没回。" }}
-              </p>
-            </template>
-            <p v-else-if="offline" class="trace-empty">她不在。</p>
-            <p v-else class="trace-empty">还没有聊过什么。</p>
-          </div>
-
-          <aside class="trace-stats">
-            <div class="trace-stat"><span>聊过</span><b>{{ revealing ? `${counts.topics} 个话题` : "—" }}</b></div>
-            <div class="trace-stat"><span>留下</span><b>{{ revealing ? `${counts.retained} 段` : "—" }}</b></div>
-            <div class="trace-stat"><span>已过去</span><b>{{ revealing ? `${counts.faded} 段` : "—" }}</b></div>
-            <div class="trace-stat"><span>她回看</span><b>{{ revealing ? `${counts.herLooks} 次` : "—" }}<i v-if="revealing && herLooksDelta > 0" class="trace-stat-delta">+{{ herLooksDelta }}</i></b></div>
-            <div class="trace-stat"><span>你回看</span><b>{{ revealing ? `${counts.yourLooks} 次` : "—" }}</b></div>
-          </aside>
-        </div>
+        <ChatRecentSummary
+          v-else
+          key="default"
+          :revealing="revealing"
+          :recent="recent"
+          :live="live"
+          :offline="offline"
+          :awaiting="awaiting"
+          :counts="counts"
+          :her-looks-delta="herLooksDelta"
+        />
       </transition>
     </div>
 
     <div class="trace-composer">
-      <ul v-if="feedOpen && pendingFeeds.length" class="trace-basket">
-        <li v-for="row in pendingFeeds" :key="row.id">
-          <span class="trace-basket-t">{{ row.title || row.url }}</span>
-          <button
-            type="button"
-            class="trace-basket-x"
-            :disabled="feedBusy === row.id"
-            @click="withdrawFeed(row)"
-          >{{ feedBusy === row.id ? "撤…" : "撤回" }}</button>
-        </li>
-      </ul>
-      <div v-if="feedOpen" class="trace-feed">
-        <input
-          v-model="feedUrl"
-          class="trace-feed-input"
-          type="url"
-          placeholder="链接，http/https"
-          autocomplete="off"
-          spellcheck="false"
-          :disabled="feeding"
-          @keydown.enter.prevent="submitFeed"
-        >
-        <input
-          v-model="feedNote"
-          class="trace-feed-note"
-          type="text"
-          placeholder="推荐语，可空"
-          maxlength="80"
-          autocomplete="off"
-          :disabled="feeding"
-          @keydown.enter.prevent="submitFeed"
-        >
-        <button
-          type="button"
-          class="trace-feed-save"
-          :disabled="feeding || !feedUrl.trim()"
-          @click="submitFeed"
-        >{{ feeding ? "投喂中…" : "放下" }}</button>
-        <button type="button" class="trace-feed-cancel" @click="toggleFeed">算了</button>
-      </div>
+      <ChatFeedDrawer
+        v-if="feedOpen"
+        v-model:url="feedUrl"
+        v-model:note="feedNote"
+        :pending-feeds="pendingFeeds"
+        :busy-id="feedBusy"
+        :feeding="feeding"
+        @submit="submitFeed"
+        @withdraw="withdrawFeed"
+        @close="toggleFeed"
+      />
       <div v-else class="trace-exchange">
         <p v-if="error || notice" class="trace-note" :class="{ 'is-bad': error }">{{ error || notice }}</p>
 
@@ -1217,7 +953,6 @@ onBeforeUnmount(() => {
             :disabled="inviting"
             @click="inviteNote"
           >{{ inviting ? "她在想…" : "叫她留一句" }}</button>
-          <span class="trace-her-tip">留不留由她定，她也可以拒绝。</span>
         </p>
 
         <p v-if="!viewItem && pendingFollowup" class="trace-her-wait">
@@ -1254,215 +989,46 @@ onBeforeUnmount(() => {
           <button type="button" class="trace-her-topic is-plain" @click="dismissInitiative">不理</button>
         </p>
 
-        <div v-if="questions.length" class="trace-questions">
-          <p
-            v-for="q in visibleQuestions"
-            :key="q.id"
-            class="trace-her-wait"
-            :data-status="q.status"
-          >
-            <span class="trace-her-wait-k">{{ qKicker(q) }}</span>
-
-            <!-- 字本身就是动作：点问题 = 回答 / 当话题聊 / 去改口，点正在答的那句 = 取消 -->
-            <template v-if="answeringQuestion?.id === q.id">
-              <button type="button" class="trace-her-topic is-on" @click="cancelAnswerQ">「{{ q.question }}」</button>
-              <span class="trace-q-count">{{ question.length }}/{{ MAX_ANSWER_CHARS }}</span>
-            </template>
-            <template v-else-if="q.status === 'asking'">
-              <button type="button" class="trace-her-topic" @click="answerQ(q)">「{{ q.question }}」</button>
-            </template>
-            <template v-else-if="q.status === 'read' && qPersuaded(q)">
-              <a
-                v-if="qLanded(q)"
-                class="trace-her-topic"
-                :href="qLanded(q).to"
-              >「{{ q.question }}」</a>
-              <span v-else class="trace-her-tip">「{{ q.question }}」</span>
-            </template>
-            <template v-else-if="q.status === 'read'">
-              <button
-                type="button"
-                class="trace-her-topic"
-                :disabled="qBusy"
-                @click="useAsTopic(q)"
-              >「{{ q.question }}」</button>
-            </template>
-            <template v-else>
-              <span class="trace-her-tip">「{{ q.question }}」</span>
-            </template>
-
-            <span v-if="q.topic" class="trace-her-tip">· {{ q.topic }}</span>
-
-            <template v-if="q.status === 'answered'">
-              <span class="trace-her-tip">你答「{{ q.answer?.answer }}」</span>
-              <span class="trace-q-state">等她读…</span>
-              <button
-                type="button"
-                class="trace-her-topic is-plain"
-                :disabled="qBusy"
-                @click="dismissQ(q)"
-              >不理</button>
-            </template>
-            <template v-else-if="q.status === 'read'">
-              <span v-if="q.answer?.reply" class="trace-her-tip">「{{ q.answer.reply }}」</span>
-              <span class="trace-q-state" :data-belief="q.answer?.belief">{{ qBeliefWord(q.answer) }}</span>
-              <template v-if="qPersuaded(q)">
-                <span class="trace-her-tip">{{ qLanded(q)?.word || "已记进旧简" }}</span>
-                <span v-if="qLanded(q)" class="trace-her-tip">点问题去改口。</span>
-              </template>
-              <template v-else>
-                <span class="trace-her-tip">点问题当话题聊。</span>
-                <button
-                  type="button"
-                  class="trace-her-topic is-plain"
-                  :disabled="qBusy"
-                  @click="dismissQ(q)"
-                >不理</button>
-              </template>
-            </template>
-            <template v-else-if="q.status === 'asking'">
-              <button
-                type="button"
-                class="trace-her-topic is-plain"
-                :disabled="qBusy"
-                @click="dismissQ(q)"
-              >不理</button>
-            </template>
-          </p>
-          <button
-            v-if="hiddenQCount"
-            type="button"
-            class="trace-q-more"
-            @click="qShowAll = !qShowAll"
-          >{{ qShowAll ? "只看最近的" : `更早的 ${hiddenQCount} 条` }}</button>
-        </div>
+        <ChatQuestionList
+          v-if="!viewItem"
+          :questions="questions"
+          :visible-questions="visibleQuestions"
+          :hidden-q-count="hiddenQCount"
+          :q-show-all="qShowAll"
+          :answering-question="answeringQuestion"
+          :question="question"
+          :q-busy="qBusy"
+          :max-answer-chars="MAX_ANSWER_CHARS"
+          @answer="answerQ"
+          @cancel-answer="cancelAnswerQ"
+          @use-topic="useAsTopic"
+          @dismiss="dismissQ"
+          @withdraw="withdrawAnswerQ"
+          @toggle-all="qShowAll = !qShowAll"
+        />
       </div>
-      <div class="trace-rule" aria-hidden="true"></div>
-      <div class="trace-form">
-        <button
-          type="button"
-          class="trace-topic-mode-k"
-          :class="{ 'is-on': sendTopic || answerMode }"
-          :title="answerMode ? '正在回答她，话题跟着那道题走' : pendingTopic ? `已接「${pendingTopic}」` : sendTopic ? `接「${sendTopic}」` : '开一个新话题'"
-          @click="cycleTopic"
-        >{{ topicLabel }}</button>
-        <span v-if="topicShown" class="trace-topic-name">「{{ topicShown }}」</span>
-        <input
-          ref="inputRef"
-          v-model="question"
-          class="trace-input"
-          type="text"
-          :placeholder="inputPlaceholder"
-          autocomplete="off"
-          spellcheck="false"
-          :disabled="sending"
-          :aria-busy="sending ? 'true' : 'false'"
-          @keydown.enter="onEnter"
-        >
-        <span
-          class="trace-feed-open"
-          :class="{ on: feedOpen }"
-          role="button"
-          tabindex="0"
-          @click="toggleFeed"
-          @keydown.enter.prevent="toggleFeed"
-        >投喂{{ feedPending ? ` · ${feedPending}` : "" }}</span>
-        <button
-          v-if="awaiting"
-          type="button"
-          class="trace-her-topic is-plain"
-          :disabled="cancellingAsk"
-          @click="cancelAsk"
-        >取消</button>
-        <span
-          class="trace-enter"
-          :class="{ over: overLimit, busy: sending }"
-        >{{ inputHint }}</span>
-      </div>
+      <ChatComposer
+        ref="composerRef"
+        v-model:question="question"
+        :topic-label="topicLabel"
+        :topic-shown="topicShown"
+        :answer-mode="answerMode"
+        :pending-topic="pendingTopic"
+        :send-topic="sendTopic"
+        :input-placeholder="inputPlaceholder"
+        :sending="sending"
+        :awaiting="awaiting"
+        :cancelling-ask="cancellingAsk"
+        :over-limit="overLimit"
+        :input-hint="inputHint"
+        :feed-open="feedOpen"
+        :feed-pending="feedPending"
+        @cycle-topic="cycleTopic"
+        @enter="onEnter"
+        @toggle-feed="toggleFeed"
+        @cancel="cancelAsk"
+      />
     </div>
   </section>
 </template>
 
-<style scoped>
-/* 往来区是正常流：话题、她接着说、她的问题都按同一行排，按钮一律挂在行尾 */
-.trace-questions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: 72ch;
-}
-/* 还在等她回答的那条把标签提亮，和「她留了个话」那种闲聊区分开 */
-.trace-her-wait[data-status="asking"] .trace-her-wait-k {
-  color: #b58a3a;
-}
-.trace-q-count {
-  margin-right: 8px;
-  font-family: var(--mono);
-  font-size: 10px;
-  color: rgba(171, 148, 122, 0.45);
-}
-.trace-q-state {
-  margin-right: 8px;
-  font-family: var(--sans);
-  font-size: 12px;
-  color: rgba(171, 148, 122, 0.55);
-}
-.trace-q-state[data-belief="believe"] {
-  color: #4a8a5a;
-}
-.trace-q-state[data-belief="doubt"] {
-  color: #b55a5a;
-}
-.trace-q-more {
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  color: rgba(171, 148, 122, 0.5);
-  cursor: pointer;
-}
-.trace-q-more:hover {
-  color: var(--gold);
-}
-.trace-questions a.trace-her-topic {
-  text-decoration: none;
-}
-/* 输入行的「取消」跟往来区同款，只是不跟输入框抢间距 */
-.trace-form .trace-her-topic {
-  flex: none;
-  margin: 0;
-}
-/* 输入框左边一个按钮来回切：新话题 ↔ 接上一次；点了她抛的话题才是「已选择话题」 */
-.trace-topic-mode-k {
-  flex: none;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-family: var(--sans);
-  font-size: 12px;
-  line-height: 1.8;
-  color: rgba(171, 148, 122, 0.55);
-  cursor: pointer;
-}
-.trace-topic-mode-k.is-on {
-  color: rgba(216, 176, 106, 0.85);
-}
-.trace-topic-mode-k:hover {
-  color: var(--gold-bright);
-}
-/* 按钮后面跟的话题名：接了哪一个，直接看见 */
-.trace-topic-name {
-  flex: none;
-  max-width: 220px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-family: var(--sans);
-  font-size: 12px;
-  line-height: 1.8;
-  color: rgba(171, 148, 122, 0.72);
-}
-</style>

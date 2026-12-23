@@ -182,8 +182,9 @@ onBeforeUnmount(() => {
     class="rp-page"
     :class="{ 'is-compact': compact, 'is-tight': tight }"
   >
-    <header class="rp-head">
-      <div class="rp-sum" :class="{ writing: sweeping, 'no-data': noData }">
+    <header class="rp-head" :class="{ 'is-offline': offline }">
+      <span v-if="offline" class="rp-offline">她不在。</span>
+      <div v-if="!noData" class="rp-sum" :class="{ writing: sweeping }">
         <span class="rp-term"><b>{{ noData ? "——" : shown.foraged_entries }}</b></span>
         <span class="rp-arrow">→</span>
         <span class="rp-term"><b>{{ noData ? "——" : shown.batch_kept }}</b></span>
@@ -201,8 +202,7 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <div v-if="offline" class="rp-state">她不在。</div>
-    <div v-else-if="notFound" class="rp-state">这天她没有出门。</div>
+    <div v-if="notFound" class="rp-state">这天她没有出门。</div>
 
     <div v-else class="rp-body">
       <div class="rp-brief">
