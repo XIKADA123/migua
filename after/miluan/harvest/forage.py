@@ -293,8 +293,7 @@ def iter_entries(
             search_buckets.append(bucket)
 
     if specialty.active():
-        # 定相：先取主动探索搜来的专向条目，常备源只留沾代码 / AI / 计算机的；
-        # 旧 wiki 与旧任务不动，这里只筛本轮新抓的候选
+        # 定相：先取主动探索搜来的专向条目，常备源只留沾代码 / AI / 计算机的
         def _text(item: dict) -> str:
             return " ".join(str(item.get(key) or "") for key in ("title", "summary", "query", "why"))
 

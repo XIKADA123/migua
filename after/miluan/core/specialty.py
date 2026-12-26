@@ -15,7 +15,6 @@ from miluan.core import paths
 
 # 自我学习的两个相：
 # 全相 = 默认，各域都看；定相 = 养育人亲手给她定下的专向，只往代码 / AI / 计算机里钻。
-# 开关只改之后的主动探索与觅食筛选，旧 wiki、旧认知账本和旧念头一律原地不动。
 DEFAULT_NAME = "全相"
 NAME = "定相"
 DOMAIN = "代码 · AI · 计算机"
@@ -44,7 +43,7 @@ _TOPIC_RE = re.compile(
     re.IGNORECASE,
 )
 
-# 模型不可用时兜底的专向起点；旧关键词里已有沾边的会优先排前面
+# 模型不可用时兜底的专向起点；已有词里沾边的会优先排前面
 SEED_KEYWORDS = (
     "大模型 Agent 工具调用",
     "向量数据库 检索",
@@ -123,7 +122,7 @@ def filter_keywords(words: list[str]) -> list[str]:
 
 
 def seed_keywords(existing: list[str] | None = None) -> list[str]:
-    """定相兜底词：先沿用旧词里沾边的，再补上领域起点，保证不会跑回泛域。"""
+    """定相兜底词：先沿用已有词里沾边的，再补上领域起点。"""
     picked = filter_keywords(existing or [])
     for word in SEED_KEYWORDS:
         if word not in picked:

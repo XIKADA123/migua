@@ -210,7 +210,7 @@ def api_door():
 
 @app.post("/api/specialty")
 def api_specialty():
-    # 自设专向开关：只改之后的主动探索方向，旧知识、旧词条页与旧念头都不搬家
+    # 自设专向开关：作用于之后的主动探索方向
     body = request.get_json(silent=True) or {}
     if not isinstance(body.get("active"), bool):
         return jsonify({"error": "active 必须是 true 或 false"}), 400
