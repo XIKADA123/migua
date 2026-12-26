@@ -12,6 +12,7 @@ from datetime import datetime
 import feedparser
 
 from miluan.core import paths
+from miluan.core import specialty
 from miluan.harvest import channels
 from miluan.harvest.score_result import read_jsonl
 
@@ -285,10 +286,27 @@ def iter_entries(
     cfg = diet.get("curiosity") if isinstance(diet.get("curiosity"), dict) else {}
     per_query = int(cfg.get("results_per_query", DEFAULT_RESULTS_PER_QUERY))
     search_timeout = min(timeout, SEARCH_TIMEOUT_SECONDS)
+    search_buckets = []
     for interest in (interests or [])[:6]:
         bucket = _search_entries(interest, search_timeout, fetched_at, max(1, per_query))
         if bucket:
-            buckets.append(bucket)
+            search_buckets.append(bucket)
+
+    if specialty.active():
+        # 定相：先取主动探索搜来的专向条目，常备源只留沾代码 / AI / 计算机的；
+        # 旧 wiki 与旧任务不动，这里只筛本轮新抓的候选
+        def _text(item: dict) -> str:
+            return " ".join(str(item.get(key) or "") for key in ("title", "summary", "query", "why"))
+
+        buckets = [
+            [item for item in bucket if specialty.matches(_text(item))]
+            for bucket in search_buckets
+        ] + [
+            [item for item in bucket if specialty.matches(_text(item))]
+            for bucket in buckets
+        ]
+    else:
+        buckets.extend(search_buckets)
 
     # 每个源轮着取一条，免得排在前面的 feed 把浅层配额占满
     skip = skip_links or set()

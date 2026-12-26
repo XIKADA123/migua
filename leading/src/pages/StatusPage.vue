@@ -15,6 +15,7 @@ const error = ref("");
 const busy = ref(false);
 const doorBusy = ref(false);
 const doorNote = ref("");
+const specialtyBusy = ref(false);
 // 附言平时只留一枚小字，点开才出一条下划线，别在角落摆个空框子
 const noteOpen = ref(false);
 const noteInput = ref(null);
@@ -149,6 +150,27 @@ const queries = computed(() =>
 );
 
 const schedule = computed(() => status.value?.schedule || {});
+// 自我学习的两相：全相（各域都看）↔ 定相（自定专向：代码 · AI · 计算机）
+const specialty = computed(() => status.value?.specialty || {
+  active: false,
+  word: "全相",
+  special_word: "定相",
+  domain: "代码 · AI · 计算机",
+});
+
+async function toggleSpecialty() {
+  if (specialtyBusy.value) return;
+  specialtyBusy.value = true;
+  error.value = "";
+  try {
+    await api.setSpecialty(!specialty.value.active);
+    await refresh();
+  } catch (err) {
+    error.value = err.message || String(err);
+  } finally {
+    specialtyBusy.value = false;
+  }
+}
 const activityNow = computed(() => status.value?.activity || null);
 const decision = computed(() => activityNow.value?.decision || {});
 
@@ -448,7 +470,15 @@ onBeforeUnmount(() => {
       <div class="corner-block tl">
         <span class="micro">自主觅食体</span>
         <h2 class="scene-name">麋鸹</h2>
-        <span class="micro dim">四不像 · 独脉</span>
+        <span class="micro dim">四不像 · 独脉 · <button
+          type="button"
+          class="scene-specialty"
+          :class="{ on: specialty.active }"
+          :disabled="specialtyBusy"
+          :aria-pressed="specialty.active"
+          :title="specialty.active ? `定相：自定专向 ${specialty.domain}，点击回全相` : `全相：各域都看，点击切到自设专向 ${specialty.domain}`"
+          @click="toggleSpecialty"
+        >{{ specialty.word }}</button></span>
       </div>
 
       <div class="corner-block tr">

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from miluan.core import activity
 from miluan.core import door
+from miluan.core import specialty
 from miluan.output import export_bundle
 from miluan.llm import llm_pool
 from miluan.core import config
@@ -171,6 +172,7 @@ def api_status():
             "last_decision": decision.get("decision"),
             "last_report": report_files[-1].name if report_files else None,
             "curiosity": curiosity.latest(),
+            "specialty": specialty.snapshot(),
             "schedule": nightwatch.snapshot(),
         }
     )
@@ -204,6 +206,15 @@ def api_door():
     if note:
         chat_memory.append("user", f"养育人{'关门' if body['locked'] else '开门'}：{note}")
     return jsonify({"ok": True, **payload})
+
+
+@app.post("/api/specialty")
+def api_specialty():
+    # 自设专向开关：只改之后的主动探索方向，旧知识、旧词条页与旧念头都不搬家
+    body = request.get_json(silent=True) or {}
+    if not isinstance(body.get("active"), bool):
+        return jsonify({"error": "active 必须是 true 或 false"}), 400
+    return jsonify({"ok": True, **specialty.set_active(body["active"])})
 
 
 @app.post("/api/gaze")

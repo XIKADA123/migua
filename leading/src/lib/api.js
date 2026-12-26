@@ -135,6 +135,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ locked, ...(note ? { note } : {}) }),
     }),
+  setSpecialty: (active) =>
+    request("/api/specialty", {
+      method: "POST",
+      body: JSON.stringify({ active }),
+    }),
   ask: (question, topic = "", replyTo = null) =>
     request("/api/ask", {
       method: "POST",

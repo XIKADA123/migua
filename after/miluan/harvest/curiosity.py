@@ -9,6 +9,7 @@ from datetime import datetime
 import yaml
 
 from miluan.core import paths
+from miluan.core import specialty
 from miluan.llm import llm_pool
 
 CURIOSITY_PATH = paths.CURIOSITY_PATH
@@ -170,7 +171,7 @@ def recent_keywords(pages: int = 6, words: int = 10) -> list[str]:
     return picked[:words]
 
 
-def _normalize(parsed: dict, max_queries: int, blocked: set[str]) -> tuple[str, list[dict]]:
+def _normalize(parsed: dict, max_queries: int, blocked: set[str], code_only: bool = False) -> tuple[str, list[dict]]:
     thought = _clean_text(parsed.get("thought"), 200)
     interests = []
     seen = set(blocked)
@@ -180,28 +181,31 @@ def _normalize(parsed: dict, max_queries: int, blocked: set[str]) -> tuple[str, 
         query = _clean_text(item.get("query"), 80)
         if not query or query.lower() in seen:
             continue
+        topic = _clean_text(item.get("topic"), 120) or query
+        why = _clean_text(item.get("why"), 160)
+        # 定相期间只留下代码 / AI / 计算机方向的念头；模型跑题就过滤掉，交给兜底词
+        if code_only and not specialty.matches(f"{topic} {query} {why}"):
+            continue
         seen.add(query.lower())
-        interests.append(
-            {
-                "topic": _clean_text(item.get("topic"), 120) or query,
-                "query": query,
-                "why": _clean_text(item.get("why"), 160),
-            }
-        )
+        interests.append({"topic": topic, "query": query, "why": why})
         if len(interests) >= max_queries:
             break
     return thought, interests
 
 
-def _fallback(keywords: list[str], blocked: set[str], max_queries: int) -> tuple[str, list[dict]]:
+def _fallback(keywords: list[str], blocked: set[str], max_queries: int, code_only: bool = False) -> tuple[str, list[dict]]:
+    pool = specialty.seed_keywords(keywords) if code_only else keywords
     interests = []
-    for word in keywords:
+    for word in pool:
         if not _usable(word) or word.lower() in blocked:
             continue
         interests.append({"topic": word, "query": word, "why": "最近看到过，但还没弄明白"})
         if len(interests) >= min(2, max_queries):
             break
-    thought = "还想把最近看到的东西弄明白一点。" if interests else "暂时没有特别想追的东西。"
+    if interests:
+        thought = "手头这些还没嚼透，再往深处翻翻。" if code_only else "还想把最近看到的东西弄明白一点。"
+    else:
+        thought = "暂时没有特别想追的东西。"
     return thought, interests
 
 
@@ -218,6 +222,7 @@ def propose(diet: dict, state: dict, round_no: int = 0, dry_run: bool = False) -
         for r in read_records(limit=12)
         if r.get("thought") and r.get("kind") not in {"visit", "invite", "invite_refused"}
     ]
+    code_only = specialty.active()
     payload = {
         "round": round_no,
         "status": (state or {}).get("status"),
@@ -225,10 +230,13 @@ def propose(diet: dict, state: dict, round_no: int = 0, dry_run: bool = False) -
         "already_known": keywords,
         "recent_thoughts": history[-MAX_RECENT_THOUGHTS:],
     }
+    if code_only:
+        payload["specialty"] = {"name": specialty.NAME, "domain": specialty.DOMAIN}
 
+    system = SYSTEM + ("\n" + specialty.prompt_hint() if code_only else "")
     raw = llm_pool.chat(
         [
-            {"role": "system", "content": SYSTEM},
+            {"role": "system", "content": system},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
         ],
         temperature=0.85,
@@ -236,9 +244,13 @@ def propose(diet: dict, state: dict, round_no: int = 0, dry_run: bool = False) -
     parsed = _load_json(raw)
     fallback = False
     if parsed:
-        thought, interests = _normalize(parsed, max_queries, recent_queries())
+        thought, interests = _normalize(parsed, max_queries, recent_queries(), code_only=code_only)
+        # 模型没听专向约束、过滤后一条不剩：用领域兜底词，别让这一轮空转
+        if code_only and not interests:
+            thought, interests = _fallback(keywords, recent_queries(), max_queries, code_only=True)
+            fallback = True
     else:
-        thought, interests = _fallback(keywords, recent_queries(), max_queries)
+        thought, interests = _fallback(keywords, recent_queries(), max_queries, code_only=code_only)
         fallback = True
 
     record = {
@@ -248,6 +260,8 @@ def propose(diet: dict, state: dict, round_no: int = 0, dry_run: bool = False) -
         "interests": interests,
         "fallback": fallback,
     }
+    if code_only:
+        record["specialty"] = specialty.NAME
     _append(record, dry_run)
     if fallback:
         log.warning("好奇心退回关键词：%s", "、".join(i["query"] for i in interests) or "无")

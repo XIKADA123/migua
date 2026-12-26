@@ -34,6 +34,32 @@
   line-height: 1.1;
   margin: 10px 0 8px;
 }
+/* 血脉后缀：全相 / 定相点一下切换，平时跟小字同色，只留一道虚线下划线 */
+.scene-specialty {
+  padding: 0 0 1px;
+  border: 0;
+  border-bottom: 1px dotted rgba(171, 148, 122, 0.45);
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+.scene-specialty:hover,
+.scene-specialty:focus-visible {
+  color: var(--gold-bright);
+  border-color: currentColor;
+  outline: none;
+}
+.scene-specialty.on {
+  color: var(--gold);
+  border-color: rgba(216, 176, 106, 0.65);
+}
+.scene-specialty:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
 .scene-round-wrap {
   position: relative;
   display: block;

@@ -29,6 +29,8 @@ CURRENT_ROUND_PATH = STATE_DIR / "current_round.json"
 DOOR_PATH = STATE_DIR / "door.json"
 # 敲门冷却：同一场觉里十分钟只准敲一次
 KNOCK_PATH = STATE_DIR / "knock.json"
+# 自设专向：定相开关，只影响之后的自我学习方向，旧内容原地不动
+SPECIALTY_PATH = STATE_DIR / "specialty.json"
 
 EVENTS_PATH = LEDGER_DIR / "events.jsonl"
 DECISIONS_PATH = LEDGER_DIR / "decisions.jsonl"
